@@ -91,7 +91,7 @@ KSA_USER_DIR=<profile> python3 tools/ksa-mcp/server.py cli <command> '<json>'
 ```
 
 `status` `craft` `mp` `goto` `watch` `eva` `stage` `setorbit` `engine` `attitude` `land` `dock` `approach` `move` `put`
-`design` `fail` `motion` `save` `load` `start` `step` `capture` `pause` `resume` `speed` `modspeed` `pickspeed` `warpkey` `key` `log`.
+`design` `fail` `motion` `save` `load` `start` `step` `capture` `pause` `resume` `speed` `modspeed` `pickspeed` `warpkey` `key` `stall` `planner` `log`.
 
 `mp` carries the rest as flags: `connect` `disconnect` `name` `password` `chat` `editor` `blank`
 `launch` `pads` `warp` `vote` `warps` `board` `window` `give` `spectate`; `warps` is the "Agree to warps" choice (`Ask`,
@@ -159,6 +159,11 @@ Each of these cost real time. They are not written down anywhere else.
 any hand-rolled Linux-side server, relay or `tc netem`. `two-games.sh` handles it by publishing
 Windows builds; anything you write yourself will not. I lost a round trip to this *after* writing it
 down, by running the new relay under WSL.
+
+**`motion.py --scene` never starts at a large `KSAMP_LAG_MS`**: it waits for both games to be
+within half a second of the server, and at 2500 neither is, nor are the two games within 20 s of
+each other, on any build. Set the scene up by hand (`goto` on A, `watch` on B) and run `motion.py`
+with `--at` alone.
 
 **`KSA_DLL_DIR` must be set in a worktree**, and `two-games.sh` sends deploy's stdout to
 `/dev/null` while MSBuild prints errors to stdout -- so a failed build is completely silent and you

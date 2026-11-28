@@ -273,6 +273,14 @@ TOOLS = {
                      {"craft": {"type": "string"}, "body": {"type": "string"},
                       "altitude": _num("metres above the mean radius")}, ["body"],
                      lambda a: _dump(send("setorbit", **a))),
+    "ksa_stall": ("Stand the game's frame loop still for so many seconds, at most 600, as KSA does rebuilding "
+                  "a giant craft: the keepalive and the socket's reader go on, nothing else does. The reply "
+                  "comes when the frames do.",
+                  {"seconds": _num("how long")}, [],
+                  lambda a: _dump(send("stall", timeout=max(30.0, float(a.get("seconds", 10)) + 60.0), **a))),
+    "ksa_planner": ("Open or shut KSA's transfer planner (F4), and say whether it is working out a porkchop.",
+                    {"open": {"type": "boolean"}}, [],
+                    lambda a: _dump(send("planner", **a))),
     "ksa_modspeed": ("Write the simulation speed straight at KSA, the way another mod does, with none "
                      "of the guard ksa_speed keeps. For testing whether a program's write is put to "
                      "the room as though the player had asked for it.",

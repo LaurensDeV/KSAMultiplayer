@@ -231,6 +231,8 @@ internal sealed class Bridge
             "eva" => Eva(command),
             "stage" => Stage(command),
             "setorbit" => SetOrbit(command),
+            "stall" => Stall(command),
+            "planner" => ShowPlanner(command),
             "engine" => Engine(command),
             "pause" => Paused(true),
             "resume" => Paused(false),
@@ -845,6 +847,22 @@ internal sealed class Bridge
         double altitude = command.Number("altitude", 100_000.0);
         if (World.SetOrbit(craft, body, altitude) is { } why) return Failed(why);
         return Done(new() { ["craft"] = craft.Id, ["body"] = body, ["altitude"] = altitude });
+    }
+
+    // The frame loop stood still for so long, as KSA does rebuilding a giant craft or loading a
+    // scene: the keepalive and the socket's reader go on, and nothing else does.
+    private static Reply Stall(BridgeCommand command)
+    {
+        double seconds = Math.Clamp(command.Number("seconds", 10.0), 0.0, 600.0);
+        Thread.Sleep(TimeSpan.FromSeconds(seconds));
+        return Done(new() { ["stalled_s"] = seconds });
+    }
+
+    // KSA's transfer planner, opened or shut, and whether it is working out a porkchop.
+    private static Reply ShowPlanner(BridgeCommand command)
+    {
+        if (command.Has("open")) TransferPlanner.ShowPlanWindow = command.Flag("open", true);
+        return Done(new() { ["open"] = TransferPlanner.ShowPlanWindow, ["calculating"] = Planner.Calculating });
     }
 
     // The translation keys, held or let go: a kitten walked across the ground, or a craft pushed

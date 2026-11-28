@@ -486,9 +486,15 @@ if os.path.isfile(server_log):
     lines = read(server_log)
     known = [m.group(1) for line in lines if (m := re.search(r'(\d+) craft known', line))]
     print('server')
+    # The server writes one craft's description once in ten seconds at most, with how many it has
+    # had in all, so the count is the highest each craft reached and not the lines.
+    times = {}
+    for l in lines:
+        if (m := re.search(r'says how (.+?) is built, .*?(?: -- (\d+) times now)?$', l)):
+            times[m.group(1)] = max(times.get(m.group(1), 0), int(m.group(2) or 1))
     print(f'  craft known at the end {known[-1] if known else "?":>6}'
-          f'   definitions sent {sum("says how" in l for l in lines):5d}'
-          f'   of them repeats {sum("times now" in l for l in lines):5d}')
+          f'   definitions sent {sum(times.values()):5d}'
+          f'   of them repeats {sum(t - 1 for t in times.values()):5d}')
     print()
 
 print('-' * 78)
