@@ -281,6 +281,9 @@ internal static class Hooks
                   "a craft renamed with the transfer planner open can end the game");
             PatchFinally(AccessTools.Method(typeof(CelestialSystem), nameof(CelestialSystem.Rename)), nameof(AfterLookupChanged),
                   "a craft renamed with the transfer planner open can end the game");
+            // A workaround for a bug in KSA: see AfterPowerForecast.
+            PatchFinally(AccessTools.Method(typeof(PowerForecast), nameof(PowerForecast.Compute), [typeof(PartTree), typeof(Part)]), nameof(AfterPowerForecast),
+                  "a craft whose battery list KSA has let go stale ends the game every frame it is drawn");
             Patch(AccessTools.Method(typeof(PartFailureEvent), nameof(PartFailureEvent.Apply)), nameof(BeforePartFailure),
                   "another player's craft can have its parts blown off in this world alone");
             Patch(AccessTools.Method(typeof(DockingPort), nameof(DockingPort.Dock)), nameof(BeforeDocking),
@@ -1202,6 +1205,30 @@ internal static class Hooks
     }
 
     // ---------------------------------------------------------------- end of TEMPORARY: KSA transfer planner workaround
+
+    /// <summary>
+    /// A forecast of nothing, rather than the game ended, when KSA's cached list of a circuit's
+    /// batteries points past the craft's battery states, and the list made again for the next look.
+    ///
+    /// <para>A bug in KSA 2026.11.25.5949: <c>ElectricalCircuits</c> keeps the batteries it found,
+    /// and compacting the parts a craft has handed to another (<c>PartTree.CompactTransferredOut</c>)
+    /// renumbers the states without marking it dirty. It is drawn every frame, so a craft in that
+    /// state ended the game every time it came into view: one player on ksamp.gg four times in four
+    /// minutes, each about eighty seconds after joining a world holding a docked station.</para>
+    /// </summary>
+    private static Exception? AfterPowerForecast(Exception? __exception, PartTree tree)
+    {
+        if (__exception is not (IndexOutOfRangeException or ArgumentOutOfRangeException)) return __exception;
+        try
+        {
+            tree.MarkDerivedDirty(DerivedData.ResourceGroups);
+            Complain($"KSA's power forecast for {tree.OwningVehicle?.Id ?? "a craft"}", __exception);
+        }
+        catch (Exception)
+        {
+        }
+        return null;
+    }
 
     /// <summary>
     /// False spares the craft's parts. KSA's other way of wrecking a craft, and the one a crash

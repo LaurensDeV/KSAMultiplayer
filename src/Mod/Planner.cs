@@ -26,7 +26,8 @@ namespace KSAMultiplayer;
 // ##     - Hooks.cs: the CelestialSystem.Deregister / Rename / DestroyAllVehicles patches, and    ##
 // ##       the "TEMPORARY: KSA transfer planner workaround" section (BeforeDeregister,            ##
 // ##       BeforeRename, BeforeDestroyAll, AfterLookupChanged) and their PinTheSignatures lines   ##
-// ##     - World.cs: the Planner.StopCalculating call in Build                                    ##
+// ##     - World.cs: the Planner.StopCalculating call in Build, and the Planner.BeforeMoving      ##
+// ##       calls before every Teleport, TeleportToLocation and SetFlightPlan                      ##
 // ##     - docs/DESIGN.md: "The transfer planner, kept on its craft"                              ##
 // ##                                                                                              ##
 // ##   grep -rn "TEMPORARY: KSA transfer planner" finds every one of them.                        ##
@@ -78,6 +79,9 @@ internal static class Planner
         }
     }
 
+    /// <summary>Whether a porkchop is being worked out.</summary>
+    public static bool Calculating => Present && CalculatingField!.GetValue(null) is true;
+
     /// <summary>What the planner is pointed at, as the objects themselves, before the lookup changes.</summary>
     public static (Astronomical? Source, Astronomical? Destination) Held()
     {
@@ -102,6 +106,16 @@ internal static class Planner
         if (!Present) return;
         StopCalculating(why);
         TransferPlanner.ForgetSystem();
+    }
+
+    /// <summary>
+    /// Stops a porkchop under way before this game moves a craft round another body: KSA's own
+    /// <c>SetFlightPlan</c>, and so <c>Teleport</c>, take it out of one body's children and put it
+    /// in the other's there and then. Main thread.
+    /// </summary>
+    public static void BeforeMoving(Vehicle v, IParentBody to)
+    {
+        if (!ReferenceEquals(v.Parent, to)) StopCalculating($"{v.Id} is going round {(to as Astronomical)?.Id ?? "another body"} now");
     }
 
     /// <summary>Stops a porkchop under way, before a body's list of children changes beneath it. Main thread.</summary>

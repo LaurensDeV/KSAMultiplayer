@@ -73,6 +73,16 @@ internal static class Sync
     // step and nothing the pull writes stays: a copy was 122 km from its owner's after a burn of 83 s.
     private const double BurningOutM = 25.0, BurningEverySeconds = 0.5;
 
+    /// <summary>
+    /// A copy under way put on its owner's orbit and found as far off the next time, each time,
+    /// how far it was then and how many times in a row: then put there less and less often, up to
+    /// this. On ksamp.gg a station half way through a long burn was put 90 to 480 m twice a second
+    /// for ten minutes, each placement taking it out of the physics it went straight back into.
+    /// </summary>
+    private const double BurningMostEverySeconds = 8.0;
+    private const int BurningUnsettledAfter = 3;
+    private static readonly Dictionary<string, (double OutM, int Times)> Unsettled = [];
+
     // What the pull last did to each copy, from physics, and when that was said from the frame.
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string What, double At)> PullDid = new();
     private static readonly Dictionary<string, (double At, string Said)> PullSaidAt = [];
@@ -1201,6 +1211,7 @@ internal static class Sync
         // Not ToRemove: what is in it still has to go, and Settle takes it away on the next frame
         // whether this game is in a shared world or its own again.
         PlacedAt.Clear();
+        Unsettled.Clear();
         Engines.Clear();
         Silent.Clear();
         Unheards.Clear();
@@ -1671,6 +1682,7 @@ internal static class Sync
             Deferred.Remove(key);
             Describes.Remove(key);
             PlacedAt.Remove(key);
+            Unsettled.Remove(key);
             Seen.Remove(v);
             if (_claimed == key) _claimed = "";
             here.Remove(key);
@@ -3296,7 +3308,11 @@ internal static class Sync
         }
         // Most of what there was, and not merely many: KSA frees the places old wreckage holds
         // when a new breakup needs them, a dozen at a time.
-        if (gone.Count > MostGoneAtOnce && gone.Count * 2 > Nobodys.Count) Log.Warn($"{gone.Count} craft nobody owns left this world at once: not said gone");
+        // Nor a breakup, which takes a craft away and leaves its pieces here under its name: a cube
+        // coming apart in a pile of old wreckage was dozens gone in a frame, read as a world being
+        // unloaded, and none of them said gone, so every other world kept them.
+        int unexplained = gone.Count(k => !here.Keys.Any(h => h.Length > k.Length && h.StartsWith(k, StringComparison.Ordinal) && h[k.Length] == '_'));
+        if (unexplained > MostGoneAtOnce && unexplained * 2 > Nobodys.Count) Log.Warn($"{gone.Count} craft nobody owns left this world at once: not said gone");
         else
         {
             foreach (string key in gone)
@@ -3403,6 +3419,7 @@ internal static class Sync
                 bool due = now >= PlacedAt.GetValueOrDefault(key);
                 bool soon = now >= PlacedAt.GetValueOrDefault(key) - (CoastingEverySeconds - CoastingFarEverySeconds);
                 OffRailsSince.Remove(key);
+                Unsettled.Remove(key);
                 if ((due || soon)
                     && !StillAnotherShape(v, said.Parts)
                     && World.StateOf(v, key, controlled: false) is { } stands
@@ -3428,11 +3445,31 @@ internal static class Sync
             {
                 ArmUnderWay(key, lit, now);
                 SayWhatThePullDid(key, v, now);
+                // Against where its owner has it at this world's time, with its engine's push
+                // carried, and not its newest word coasted there: an orbit knows nothing of an
+                // engine. A world some seconds off the newest word measured a station half way
+                // through a 200 s burn 90 to 480 m off the orbit of a word that old, put it there,
+                // found it as far off half a second later, and did so twice a second for ten
+                // minutes -- each placement taking it out of the physics it then went back into.
+                Wire.State owners = track.At(World.Universe) ?? burning;
                 if (now >= PlacedAt.GetValueOrDefault(key) && !StillAnotherShape(v, burning.Parts)
-                    && World.StateOf(v, key, controlled: false) is { } stands && World.OffItsOrbit(stands, burning) is { } outM && outM > BurningOutM)
+                    && World.StateOf(v, key, controlled: false) is { } stands && World.OffItsOrbit(stands, owners) is { } outM)
                 {
-                    PlacedAt[key] = now + BurningEverySeconds;
-                    ToOrbit[key] = (v, burning, outM);
+                    if (outM > BurningOutM)
+                    {
+                        // Nearer by half since the last placement is a placement that worked.
+                        int times = Unsettled.TryGetValue(key, out var was) && outM > was.OutM * 0.5 ? was.Times + 1 : 0;
+                        Unsettled[key] = (outM, times);
+                        double every = BurningEverySeconds;
+                        if (times >= BurningUnsettledAfter)
+                        {
+                            every = Math.Min(BurningMostEverySeconds, BurningEverySeconds * Math.Pow(2.0, times - BurningUnsettledAfter + 1));
+                            if (times == BurningUnsettledAfter) Log.Info($"{key} was put on its owner's orbit {times} times and is as far off each time ({outM:0.0} m): put there every {BurningMostEverySeconds:0} s at most until it settles");
+                        }
+                        PlacedAt[key] = now + every;
+                        ToOrbit[key] = (v, owners, outM);
+                    }
+                    else Unsettled.Remove(key);
                 }
             }
             else
