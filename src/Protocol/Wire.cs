@@ -235,8 +235,13 @@ public static class Wire
     /// and a craft owned by <see cref="Away"/> that is never taken down. A game of 40 would hand over
     /// a save without such a craft, and take down one kept for a player who has left, which it cannot
     /// build back: on ksamp.gg that was a station gone from the world for good.</para>
+    ///
+    /// <para>42 is a <see cref="Bye"/> from a game that has lost word of the server, and a hello
+    /// from the address of a seat only its keepalive holds taken as that game coming back. A game of
+    /// 41 keeps the oldest of what came while its frame loop stood still, leaves the world when the
+    /// loop comes back, and joins again beside its own seat.</para>
     /// </summary>
-    public const ushort Version = 41;
+    public const ushort Version = 42;
 
     /// <summary>
     /// The owner of a craft kept for a player who has just left, until they come back or it lapses.
