@@ -230,8 +230,13 @@ public static class Wire
     ///
     /// <para>40 is <see cref="State.DeltaV"/>, <see cref="State.Propellant"/> and
     /// <see cref="State.ThrustWeight"/>, which a game of 39 would read past the end of a state.</para>
+    ///
+    /// <para>41 is a <see cref="NoWorld"/> from a game that has taken a craft down to build it again,
+    /// and a craft owned by <see cref="Away"/> that is never taken down. A game of 40 would hand over
+    /// a save without such a craft, and take down one kept for a player who has left, which it cannot
+    /// build back: on ksamp.gg that was a station gone from the world for good.</para>
     /// </summary>
-    public const ushort Version = 40;
+    public const ushort Version = 41;
 
     /// <summary>
     /// The owner of a craft kept for a player who has just left, until they come back or it lapses.
