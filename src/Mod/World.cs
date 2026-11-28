@@ -1004,6 +1004,8 @@ internal static class World
                 why = $"KSA refused to add {data.Id} to this world";
                 return null;
             }
+            // TEMPORARY: KSA transfer planner workaround -- remove with Planner.cs when KSA is fixed.
+            Planner.StopCalculating($"{data.Id} came into this world");
             parent.Children.Add(built);
             return built;
         }

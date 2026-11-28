@@ -1668,6 +1668,21 @@ against KSA `2026.11.10.5801` with StarMap 0.5.3:
 What is waiting on a session with several players on the live server is listed, as things to look
 for, in `docs/LIVE-CHECKS.md`.
 
+- **The transfer planner, kept on its craft while craft come and go.**
+  TEMPORARY: KSA transfer planner workaround, to be deleted when KSA is fixed: the banner atop
+  `src/Mod/Planner.cs` says how to tell, and lists every piece. A bug in KSA itself, reported to
+  RocketWerkz on 2026-11-28: the planner holds its source and destination as slots in the system's
+  lookup, which takes a craft out by moving the last one into its slot, and works out its porkchop
+  on pool threads that walk bodies' children while the main thread changes them. Unmodded KSA
+  2026.11.25.5949 crashes the same way on `duplicate Rocket Copy`, `control Copy`, the planner open,
+  `destroy Rocket`. A game alone rarely does that; in a server every sweep, removal and departure
+  does, and it ended one player's game five times in a day on 2026-11-28. `Planner` points the
+  planner again at the objects it held after every `CelestialSystem.Deregister` and `Rename`, lets
+  it go before `DestroyAllVehicles`, and stops a calculation under way before a body's children
+  change. Seen on 2026-11-28, offline: the steps above no longer crash, the planner keeps Copy as
+  its source, and destroying its destination puts it on the first body in the list. Not seen:
+  stopping a porkchop under way, which needs a craft to come or go in the seconds it is worked out.
+
 - **A player's craft that only their game built, kept.** The server's half is in its tests: a save
   lacking a craft leaves its definition for a game joining later (`SaveTests`), a save lacking what
   is kept for a player who left is not the world until it is nobody's, and over a simulated home line

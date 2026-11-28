@@ -269,6 +269,18 @@ internal static class Hooks
                   "there is nothing in KSA's menu bar to say this game is in a shared world");
             Patch(AccessTools.Method(typeof(Universe), nameof(Universe.DestroyVehicleFromEvent)), nameof(BeforeDestroy),
                   "another player's craft can be wrecked in this world alone");
+            // TEMPORARY: KSA transfer planner workaround -- remove these four patches when KSA is fixed (see the banner in Planner.cs).
+            // Every way a craft leaves the lookup, or moves in it.
+            Patch(AccessTools.Method(typeof(CelestialSystem), nameof(CelestialSystem.Deregister), [typeof(Astronomical)]), nameof(BeforeDeregister),
+                  "a craft taken away with the transfer planner open ends the game");
+            PatchFinally(AccessTools.Method(typeof(CelestialSystem), nameof(CelestialSystem.Deregister), [typeof(Astronomical)]), nameof(AfterLookupChanged),
+                  "a craft taken away with the transfer planner open ends the game");
+            Patch(AccessTools.Method(typeof(CelestialSystem), nameof(CelestialSystem.DestroyAllVehicles)), nameof(BeforeDestroyAll),
+                  "a world loaded with the transfer planner open can end the game");
+            Patch(AccessTools.Method(typeof(CelestialSystem), nameof(CelestialSystem.Rename)), nameof(BeforeRename),
+                  "a craft renamed with the transfer planner open can end the game");
+            PatchFinally(AccessTools.Method(typeof(CelestialSystem), nameof(CelestialSystem.Rename)), nameof(AfterLookupChanged),
+                  "a craft renamed with the transfer planner open can end the game");
             Patch(AccessTools.Method(typeof(PartFailureEvent), nameof(PartFailureEvent.Apply)), nameof(BeforePartFailure),
                   "another player's craft can have its parts blown off in this world alone");
             Patch(AccessTools.Method(typeof(DockingPort), nameof(DockingPort.Dock)), nameof(BeforeDocking),
@@ -1121,6 +1133,76 @@ internal static class Hooks
         }
     }
 
+    // ---------------------------------------------------------------- the transfer planner, kept on its craft
+    //
+    // TEMPORARY: KSA transfer planner workaround -- a bug in KSA, not in this mod. Remove this whole
+    // section (down to "end of TEMPORARY") when KSA is fixed: see the banner in Planner.cs.
+
+    private static (Astronomical? Source, Astronomical? Destination) _plannerHeld;
+
+    private static Astronomical? _leaving;
+
+    private static void BeforeDeregister(Astronomical astronomical)
+    {
+        try
+        {
+            // Before, because this is also where KSA takes the craft out of its body's children.
+            if (astronomical is Vehicle v) Planner.StopCalculating($"{v.Id} left this world");
+            _plannerHeld = Planner.Held();
+            _leaving = astronomical;
+        }
+        catch (Exception e)
+        {
+            Complain("keeping the transfer planner on its craft", e);
+        }
+    }
+
+    // Not one Deregister a craft: KSA empties the lookup itself, so the planner is let go before.
+    private static void BeforeDestroyAll()
+    {
+        try
+        {
+            Planner.LetGo("this world's craft are all being taken away");
+        }
+        catch (Exception e)
+        {
+            Complain("keeping the transfer planner on its craft", e);
+        }
+    }
+
+    private static void BeforeRename(Vehicle vehicle)
+    {
+        try
+        {
+            _plannerHeld = Planner.Held();
+            _leaving = null;
+        }
+        catch (Exception e)
+        {
+            Complain("keeping the transfer planner on its craft", e);
+        }
+    }
+
+    // A finalizer, so a change that throws halfway still leaves the planner pointing somewhere real.
+    private static void AfterLookupChanged()
+    {
+        try
+        {
+            Planner.Repoint(_plannerHeld, _leaving);
+        }
+        catch (Exception e)
+        {
+            Complain("keeping the transfer planner on its craft", e);
+        }
+        finally
+        {
+            _plannerHeld = default;
+            _leaving = null;
+        }
+    }
+
+    // ---------------------------------------------------------------- end of TEMPORARY: KSA transfer planner workaround
+
     /// <summary>
     /// False spares the craft's parts. KSA's other way of wrecking a craft, and the one a crash
     /// takes: parts past their crash tolerance on contact are failed here rather than through a
@@ -1517,6 +1599,10 @@ internal static class Hooks
         Universe.SetSimulationSpeed(named);
         Universe.DestroyVehicleFromEvent(v, e);
         failed.Apply(v);
+        // TEMPORARY: KSA transfer planner workaround -- remove these three with it (see Planner.cs).
+        v.System.Deregister(v);
+        v.System.Rename(v, v.Id);
+        v.System.DestroyAllVehicles();
         Program.ControlledVehicle = v;
         kitten.BoardVehicle(v, door);
         EVADoor.PerformEvaForSeat(v, seat);
