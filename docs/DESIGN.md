@@ -1851,6 +1851,15 @@ for, in `docs/LIVE-CHECKS.md`.
 - **The list in a game, of a server of another version.** A server that says what it is in another
   version is drawn as the rows `update your mod` and `server is older` were before, from the version
   alone; `Browser.Update` throws the rest of the answer away. Not seen in a game.
+- **Why a join ended, in the window.** A game whose join or session ends with a reason -- a server
+  of another protocol, a refusal, a server that stopped or went quiet -- keeps it as
+  `Sync.LeftBecause` until it next connects, and the Multiplayer window over a running game shows
+  it in red above CONNECT; the window asks about the server again, so what it shows is the server as
+  it is now. A row of another version is one `Refused` turns away, so CONNECT and JOIN are greyed
+  over it with the version line beside them. Before, all of it reached only the log: on 2026-11-28 a
+  0.41 game, rejoining ksamp.gg after it moved to 41, logged `the server speaks protocol 41 and this
+  mod speaks 40` ten times while its window said `connecting...` and went back to CONNECT. Compiled;
+  not seen in a game, and a game only shows it once both ends are past this release.
 - **Grass and rocks kept off the extra launchpads.** KSA keeps four circles of ground clear of
   ground clutter for a whole planet -- the cap is in the clutter compute shader as much as in the
   struct handed to it, so a mod cannot raise it -- and spends one on each of the first four

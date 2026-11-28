@@ -126,7 +126,8 @@ Servers with players on them come first, then the ones you could join. **REFRESH
 servers you have connected to before are in the list whether or not a directory carries them, so you
 can see who is on them. Picking a row fills the address in; the **Password** field becomes the words
 *none needed* for a server that has said it wants none, and **CONNECT** is greyed for a row this game
-would be refused from, with the reason beside it.
+would be refused from, with the reason beside it. In a running game the Multiplayer window says
+in red why your last connection ended or was refused, until you connect again.
 
 Where the reason is your mods, the button is **GET THESE MODS WITH BOREA** instead. It hands
 [Borea](https://github.com/KSAModding/Borea), a mod manager for KSA, the list of what the server

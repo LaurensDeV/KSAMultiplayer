@@ -390,6 +390,9 @@ internal static class Panel
         Log.Info($"left the server: said so on screen{(Visible ? "" : ", and opened the Multiplayer window again")}");
         _disconnectedAt = Sync.Wall();
         Visible = true;
+        // Asked again: what the window knew of the server is from before, and a server that went
+        // away to be updated comes back speaking a protocol this mod may not.
+        _asked = "";
     }
 
     // Over everything, the game's own windows included, so it is seen wherever the player is looking.
@@ -1452,6 +1455,7 @@ internal static class Panel
     /// </summary>
     private static string Refused(ServerFacts f)
     {
+        if (f.Protocol != 0 && f.Protocol != Wire.Version) return $"This server {Client.Versions(f.Protocol)}.";
         if (f.KsaBuild.Length > 0 && World.KsaBuild.Length > 0 && f.KsaBuild != World.KsaBuild)
         {
             return $"This server runs KSA {f.KsaBuild} and you have {World.KsaBuild}. You need the same build to join.";
@@ -1957,6 +1961,14 @@ internal static class Panel
                 Shown.Coloured(in ConsoleStyle.Danger, $"This world is in {world}, which your game doesn't have.");
             else
                 Shown.Coloured(in ConsoleStyle.Positive, $"This world is in {world}. Joining it moves your game from {here} to {world}.");
+        }
+
+        // Why the last join ended, unless the row above already says it. Only in the log, a server
+        // refusing an outdated mod was a window going back to CONNECT with nothing said.
+        if (!ahead && Sync.LeftBecause.Length > 0 && Sync.LeftBecause != Sync.ServerTrouble)
+        {
+            string why = Sync.LeftBecause;
+            Shown.Coloured(in ConsoleStyle.Danger, $"{char.ToUpperInvariant(why[0])}{why[1..].TrimEnd('.')}.");
         }
 
         bool ready = typed.Length > 0 && NameText.ToString().Trim().Length > 0 && !Sync.AskingAhead && !WouldBeRefused;

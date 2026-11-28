@@ -494,6 +494,13 @@ internal static class Sync
     /// </summary>
     public static string LastServer { get; private set; } = "";
 
+    /// <summary>
+    /// Why this game last left a server or failed to join one, until it next connects: empty when the
+    /// player left of their own accord. Said only to the log and to <see cref="Said"/>, which nothing
+    /// draws, a server refusing an outdated mod was a CONNECT that did nothing.
+    /// </summary>
+    public static string LeftBecause { get; private set; } = "";
+
     public static double Wall() => Clock.Elapsed.TotalSeconds;
 
     /// <summary>The speed last asked of the server, for a test to read back.</summary>
@@ -877,7 +884,7 @@ internal static class Sync
             Say($"couldn't open a network connection: {e.Message}");
             return;
         }
-        (_asking, _address, LastServer) = ((name, password), address, address);
+        (_asking, _address, LastServer, LeftBecause) = ((name, password), address, address, "");
         _finding = Find(host, port, portGiven);
         ConnectedAt = Wall();
         Now = Stage.Joining;
@@ -2213,6 +2220,7 @@ internal static class Sync
                 else
                 {
                     Say("couldn't find that server");
+                    LeftBecause = "couldn't find that server";
                     Disconnect();
                     return;
                 }
@@ -2235,6 +2243,7 @@ internal static class Sync
             FollowRules(c);
             if (c.Out.Length > 0)
             {
+                LeftBecause = c.Out;
                 Disconnect();
                 return;
             }
