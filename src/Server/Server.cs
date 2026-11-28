@@ -1669,7 +1669,8 @@ public sealed class GameServer : IDisposable
                     return;
                 }
                 p.WorldAsked = false;
-                if (!p.Seeding && LacksTheAways(blob) is { Count: > 0 } lacks)
+                HashSet<string>? holds = p.Seeding ? null : WorldStore.CraftIn(blob.Data);
+                if (!p.Seeding && LacksTheAways(holds) is { Count: > 0 } lacks)
                 {
                     // Not while what a player who has just left had is kept for them: the save is of
                     // a game that never built it, and it would be gone from the world they come back
@@ -1680,6 +1681,26 @@ public sealed class GameServer : IDisposable
                     KeepWaiting(fresh: false, from: p.Id);
                     return;
                 }
+                // Nor one without a craft the world has that nothing has said went, while another
+                // game might still have it: a game can lose a craft that is in every other, and with
+                // it nobody's, a save of that game was the world for everybody. On ksamp.gg that was
+                // a station, refused while it was kept for the player who had left it and taken the
+                // second that keep ran out. Taken once every game here has sent one without it,
+                // which is a craft no game has.
+                if (!p.Seeding && Unaccounted(holds) is { Count: > 0 } missing)
+                {
+                    _lackingSavers.Add(p.Id);
+                    if (Savers().FirstOrDefault(q => q.Id != p.Id && !_lackingSavers.Contains(q.Id) && !q.Editing && !q.WorldAsked) is { } next)
+                    {
+                        Log($"kept the world as it was rather than {p.Name}'s save of it: that lacks {Named(missing)}, which nothing has said went; asking {next.Name}");
+                        KeepWaiting(fresh: false, from: p.Id);
+                        _snapshotAskedAt = UniverseClock.Now(_clock());
+                        AskWorldOf(next, $"{p.Name}'s save lacks {Named(missing)}");
+                        return;
+                    }
+                    Log($"{p.Name}'s save lacks {Named(missing)}, and so did every other game's: taken as gone");
+                }
+                _lackingSavers.Clear();
                 // The system the save says, where it says one: a game that has swapped into this
                 // world's system since it joined is not in the one it joined from.
                 SetWorld(blob, p.KsaBuild, p.Mods, WorldStore.SystemOf(blob.Data) is { Length: > 0 } saved ? saved : p.System);
@@ -2810,6 +2831,7 @@ public sealed class GameServer : IDisposable
             released = true;
         }
         foreach (Craft c in _crafts.Values.Where(c => c.WrittenBy == p.Id)) c.WrittenBy = 0;
+        _lackingSavers.Remove(p.Id);
         if (released) OwnersChanged();
         // Gone is not an answer, but it is no longer a vote anybody waits on: a warp waiting only on
         // somebody who has left would otherwise sit there until it ran out.
@@ -3640,13 +3662,27 @@ public sealed class GameServer : IDisposable
 
     // The craft kept for players who have just left that the world held now has and this save does
     // not: none where either cannot be read.
-    private List<string>? LacksTheAways(Blob save)
+    private List<string>? LacksTheAways(HashSet<string>? holds)
     {
-        if (_world is null || Holds(_world) is not { } had) return null;
-        string[] kept = [.. _crafts.Where(c => c.Value.Owner == Wire.Away && had.Contains(c.Key)).Select(c => c.Key)];
-        if (kept.Length == 0 || WorldStore.CraftIn(save.Data) is not { } holds) return null;
-        return [.. kept.Where(k => !holds.Contains(k)).Order(StringComparer.Ordinal)];
+        if (_world is null || holds is null || Holds(_world) is not { } had) return null;
+        return [.. _crafts.Where(c => c.Value.Owner == Wire.Away && had.Contains(c.Key) && !holds.Contains(c.Key)).Select(c => c.Key).Order(StringComparer.Ordinal)];
     }
+
+    // The craft the world held now has and this save does not, bar those the server was told went
+    // since that world was saved: said gone, docked into another, renamed, removed or swept. None
+    // where either cannot be read.
+    private List<string>? Unaccounted(HashSet<string>? holds)
+    {
+        if (_world is null || holds is null || Holds(_world) is not { } had) return null;
+        double since = _world.Universe - SaveMarginSeconds;
+        return [.. had.Where(k => !holds.Contains(k) && !_gone.ContainsKey(k) && !_docked.ContainsKey(k)
+                                  && !_renames.Any(r => r.Was == k)
+                                  && !_sweeps.Any(w => w.Universe >= since && Wire.Matches(k, w.Like) && !w.Spared.Contains(k)))
+                      .Order(StringComparer.Ordinal)];
+    }
+
+    // The players whose saves since the last one taken lacked a craft nothing said went.
+    private readonly HashSet<byte> _lackingSavers = [];
 
     // The craft in the world last read, by the world it was read from: a world is read once, whoever asks.
     private Blob? _heldOf;

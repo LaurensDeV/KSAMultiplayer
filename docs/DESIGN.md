@@ -320,6 +320,17 @@ stranger sent it.
   on it are made of that. It was the save of a game that never built them, and on `ksamp.gg` a
   player whose game fell over came back a minute later to a world without his 359 craft. Taken
   again once they are nobody's, which is `--kept-away`; a world that never held them is no reason.
+  Nor, kept or not, one without a craft the world holds that nothing has said went -- said gone,
+  docked into another, renamed, removed or swept since that world was saved (`Unaccounted`): the
+  next game that has not sent one without it is asked instead, and it is taken once every game in
+  the world has, which is a craft no game has. On `ksamp.gg` a game that rejoined took down the
+  station it had just loaded, kept for a player who had left, and built nothing in its place; its
+  saves were refused for fifteen seconds, the first one after the keep ran out became the world while
+  another game still had the station standing, and a player who joined in that gap saved it out for
+  good. A game does not take down a craft kept for a player who has left (`AnothersToBuild`), since
+  it is built again only from its owner's word and a game that is gone sends none, and it says no to
+  a save while a craft it has taken down to build again is not built yet (`Unbuilt`). Untried in
+  game: the server half is driven over loopback, the mod half only built.
 - **Who flies what.** A table of craft Id to player. The first player to take a craft nobody holds
   keeps it until they leave; while they hold it everyone else only watches, whether or not they are
   flying it this second. What they owned is kept for them for `--kept-away` seconds, two minutes by

@@ -153,7 +153,25 @@ internal static class Sync
     private const double RebuildHurriedEverySeconds = 1.0;
 
     // Whether PlaceOthers would build this craft again if the one standing here were taken down.
-    private static bool AnothersToBuild(Client c, string key) => c.OwnerOf(key) is var o && o != 0 && o != c.Id;
+    // Not one kept for a player who has just left: PlaceOthers builds a craft once its owner has said
+    // where it is, and a game that is gone says nothing. On ksamp.gg a game that rejoined took down
+    // the station it had just loaded, kept for a player who had left, built nothing in its place,
+    // and its save became the world once the keep ran out: the station was gone for everybody.
+    private static bool AnothersToBuild(Client c, string key) => c.OwnerOf(key) is var o && o != 0 && o != Wire.Away && o != c.Id;
+
+    // Craft this game has taken down to build again and has not built yet: a save now would be of a
+    // world without them. Not one that has become nobody's since, which nothing here will build: the
+    // server holds a save without it to the world it has, which still does.
+    private static List<string> Unbuilt(Client c)
+    {
+        List<string> keys = [.. ToBuild.Keys];
+        foreach (string key in Rebuilding)
+        {
+            if (ToBuild.ContainsKey(key) || c.OwnerOf(key) is 0 || (Built.TryGetValue(key, out Vehicle? v) && World.IsAlive(v))) continue;
+            keys.Add(key);
+        }
+        return keys;
+    }
 
     private static double StandingWait(string key) => Hurried.Contains(key) ? RebuildHurriedEverySeconds : RebuildStandingEverySeconds;
 
@@ -1415,7 +1433,7 @@ internal static class Sync
                 // went into are other players', both are built again as those players have them.
                 if (c.Owns(went)) c.SayGone(went);
                 Consumed.Remove(went);
-                if (c.OwnerOf(left) is var whose && whose != 0 && whose != c.Id && Owned.Remove(left, out Mine? merged) && World.IsAlive(merged.Craft))
+                if (AnothersToBuild(c, left) && Owned.Remove(left, out Mine? merged) && World.IsAlive(merged.Craft))
                 {
                     MadeHere.Remove(merged.Craft);
                     Puppets.Remove(merged.Craft);
@@ -2420,6 +2438,16 @@ internal static class Sync
             string why = $"{names} {(lost.Count == 1 ? "is" : "are")} inside the body {(lost.Count == 1 ? "it belongs" : "they belong")} to";
             c.SayNoWorld(why);
             Say($"this world can't be shared with the others: {why}");
+            Log.Warn($"did not hand this world over: {why}");
+            return false;
+        }
+        // Nor while a craft is taken down to be built again: the server is told no and asks somebody
+        // else, whose game has it standing.
+        if (Unbuilt(c) is { Count: > 0 } unbuilt)
+        {
+            string names = string.Join(", ", unbuilt.Take(3)) + (unbuilt.Count > 3 ? $" and {unbuilt.Count - 3} more" : "");
+            string why = $"{names} {(unbuilt.Count == 1 ? "is" : "are")} being built again in this game";
+            c.SayNoWorld(why);
             Log.Warn($"did not hand this world over: {why}");
             return false;
         }

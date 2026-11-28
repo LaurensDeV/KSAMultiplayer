@@ -558,4 +558,53 @@ public class SaveTests
         bob.Upload(new Blob(BlobKind.World, "", bob.Id, rig.Server.UniverseClock.Now(rig.Now()), WorldHolding("Hab")));
         rig.Until(() => !WorldStore.CraftIn(rig.Server.World!.Data)!.Contains("Cube"), what: "Bob's save to be the world");
     }
+
+    // On ksamp.gg a station was kept for the player who had left it, a game that had taken it down
+    // sent saves without it, and the first one after the keep ran out became the world while
+    // another game still had it standing. A save without a craft nothing said went is the world
+    // only once every game here has sent one without it.
+    [Fact]
+    public void ASaveLackingACraftAnotherGameHasIsNotTheWorld()
+    {
+        using Rig rig = new(new ServerOptions { KeptAway = 3.0 });
+        Client alice = rig.Join("Alice");
+        rig.Until(() => alice.Joined && alice.SnapshotWanted is not null, what: "Alice to be asked for a world");
+        alice.SnapshotWanted = null;
+        alice.Upload(new Blob(BlobKind.World, "", alice.Id, 5000, WorldHolding("Station", "Hab", "Wreck")));
+        rig.Until(() => rig.Server.HasWorld && rig.Server.Players.First(p => p.Id == alice.Id).Loaded, what: "Alice's world");
+        Client bob = JoinAndLoad(rig, "Bob");
+        Client carol = JoinAndLoad(rig, "Carol");
+        alice.Claim("Station", controlling: true, made: true);
+        rig.Until(() => bob.OwnerOf("Station") == alice.Id && carol.OwnerOf("Station") == alice.Id, what: "both to hear the station is Alice's");
+        alice.Dispose();
+        rig.Clients.Remove(alice);
+        rig.Until(() => bob.OwnerOf("Station") == 0 && carol.OwnerOf("Station") == 0, seconds: 30, what: "the station to be nobody's");
+
+        // Bob's game lost it; Carol's still has it.
+        BobAnswers(rig, bob, WorldHolding("Hab", "Wreck"));
+        rig.Until(() => rig.Server.Said.Any(s => s.Contains("rather than Bob's save of it: that lacks Station, which nothing has said went")), what: "Bob's save to be refused");
+        rig.Until(() => carol.SnapshotWanted is not null, what: "Carol to be asked");
+        carol.SnapshotWanted = null;
+        carol.Upload(new Blob(BlobKind.World, "", carol.Id, rig.Server.UniverseClock.Now(rig.Now()), WorldHolding("Station", "Hab", "Wreck")));
+        rig.Until(() => rig.Server.Said.Any(s => s.Contains("Carol saved the world")), what: "Carol's save to be the world");
+        Assert.Contains("Station", WorldStore.CraftIn(rig.Server.World!.Data)!);
+
+        // A craft no game here has any more is gone: the second save without it is taken.
+        BobAnswers(rig, bob, WorldHolding("Station", "Hab"));
+        rig.Until(() => carol.SnapshotWanted is not null, what: "Carol to be asked after Bob");
+        carol.SnapshotWanted = null;
+        carol.Upload(new Blob(BlobKind.World, "", carol.Id, rig.Server.UniverseClock.Now(rig.Now()), WorldHolding("Station", "Hab")));
+        rig.Until(() => rig.Server.Said.Any(s => s.Contains("and so did every other game's: taken as gone")), what: "the wreck to be taken as gone");
+        Assert.DoesNotContain("Wreck", WorldStore.CraftIn(rig.Server.World!.Data)!);
+    }
+
+    // The game in longest is asked first.
+    private static void BobAnswers(Rig rig, Client bob, byte[] world)
+    {
+        bob.SnapshotWanted = null;
+        rig.Server.SnapshotNow();
+        rig.Until(() => bob.SnapshotWanted is not null, what: "Bob to be asked for a save");
+        bob.SnapshotWanted = null;
+        bob.Upload(new Blob(BlobKind.World, "", bob.Id, rig.Server.UniverseClock.Now(rig.Now()), world));
+    }
 }
