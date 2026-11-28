@@ -168,6 +168,9 @@ public sealed class GameServer : IDisposable
         public IPEndPoint At { get; } = at;
         public double HeardAt { get; set; } = now;
         public double JoinedAt { get; } = now;
+
+        /// <summary>When its frame loop last spoke, as a ping: the keepalive speaks for a game that has stopped, and only for one.</summary>
+        public double PingedAt { get; set; } = now;
         public string KsaBuild { get; init; } = "";
         public string[] Mods { get; init; } = [];
         /// <summary>The system this game is in: the one it joined from, then that of the world it last loaded.</summary>
@@ -389,6 +392,10 @@ public sealed class GameServer : IDisposable
         /// fault worth seeing from here.</summary>
         public int Described;
 
+        // When a description of it was last written in the log, by the server's clock: a craft
+        // coming apart is described every second or two for a minute, which was 40% of a day's log.
+        public double DescribedSaidAt = double.NegativeInfinity;
+
         // States and mods' words about it that may still be passed on, and as of when.
         public double States, StatesAt = double.NegativeInfinity, Extras, ExtrasAt = double.NegativeInfinity;
     }
@@ -422,6 +429,9 @@ public sealed class GameServer : IDisposable
     // The login service is asked for its key again, for a certificate the one held did not sign, no
     // more often than this: anybody admitted can send a certificate nobody signed.
     private const double LoginKeyAgainSeconds = 60.0;
+
+    /// <summary>The least a protected craft stays its owner's while they are not near it, s.</summary>
+    private const double ProtectedLapseSeconds = 30.0;
 
     /// <summary>
     /// How long a session must have been silent, s, before a game joining under its name is taken to
@@ -545,6 +555,9 @@ public sealed class GameServer : IDisposable
     // second for as long as the warp lasts.
     private double _warpCeiling = double.PositiveInfinity;
     private byte _warpCeilingWho;
+    private double _warpCeilingAt;
+    // Where the climb now being made started and when one was last said, NaN while not climbing.
+    private double _risingFrom = double.NaN, _riseSaidAt;
     private readonly Dictionary<byte, bool> _warpVotes = [];
 
     /// <param name="admins">Who may run commands; by default the list beside the world, or none kept at all without one.</param>
@@ -964,7 +977,9 @@ public sealed class GameServer : IDisposable
 
         if (_warpPhase == Wire.WarpPhase.Asking && now - _warpAskedAt > Options.WarpAnswerSeconds)
         {
-            EndWarp(now, $"{Named(_warpWho)}'s warp was cancelled: not everyone answered");
+            // Named, because the game that did not answer is the one whose log says why.
+            string[] silent = _players.Values.Where(q => q.Loaded && q.Id != _warpWho && !_warpVotes.ContainsKey(q.Id)).Select(q => q.Name).ToArray();
+            EndWarp(now, $"{Named(_warpWho)}'s warp was cancelled: not everyone answered" + (silent.Length > 0 ? $" ({string.Join(", ", silent)} did not)" : ""));
         }
         // Either phase, not only a running one: an ask whose asker is gone is nobody's to answer.
         if (_warpPhase != Wire.WarpPhase.None && !_players.ContainsKey(_warpWho))
@@ -1073,6 +1088,7 @@ public sealed class GameServer : IDisposable
                 _udp.Send(new Wire.Welcome(player.Id, "", Options.Name, _world is not null || !player.Seeding, System: _worldSystem, Discord: player.DiscordNonce, Session: player.Session), from);
                 return;
             case Wire.Ping ping:
+                player.PingedAt = arrived;
                 player.Rtt = ping.Rtt;
                 player.Pings.Heard(ping.Sent, arrived);
                 double late = float.IsFinite(ping.Late) ? ping.Late : 0.0, heard = _clock(), universe = UniverseClock.Now(heard);
@@ -1412,10 +1428,16 @@ public sealed class GameServer : IDisposable
         // the join while its hello was on the way. Waited for, it stood beside its own game for the
         // two minutes a load is allowed, and on ksamp.gg a player asked why he was there twice, as
         // "Spacecat Sawyer" and "Spacecat Sawyer 2", after pressing connect twice in a tenth of a second.
+        //
+        // Or a session from the same machine whose frame loop has stopped pinging and is held only
+        // by its keepalive: the game it was is the one saying hello. A game that lost word of the
+        // server after a three-minute stall joined again two seconds later, while the keepalive's
+        // last words still answered for the seat, and was "Spacecat Sawyer 2" until it left again.
         string asked = hello.Name;
         foreach (Player ghost in _players.Values
                      .Where(q => (now - q.HeardAt > QuietEnoughToReplaceSeconds
-                                  || (q.HeardAt <= q.JoinedAt && now - q.JoinedAt > NeverAnsweredSeconds && q.At.Address.Equals(from.Address)))
+                                  || (q.HeardAt <= q.JoinedAt && now - q.JoinedAt > NeverAnsweredSeconds && q.At.Address.Equals(from.Address))
+                                  || (now - q.PingedAt > QuietEnoughToReplaceSeconds && q.At.Address.Equals(from.Address)))
                                  && string.Equals(q.Name, asked, StringComparison.OrdinalIgnoreCase)
                                  && !q.At.Equals(from))
                      .ToArray())
@@ -1776,8 +1798,12 @@ public sealed class GameServer : IDisposable
                 Blob stamped = blob with { Owner = p.Id, Universe = UniverseClock.Now(_clock()) };
                 craft.Definition = stamped.Encode();
                 craft.Described++;
-                Log($"{p.Name} says how {blob.Key} is built, {Blob.Size(blob.Data.Length)}"
-                    + (craft.Described > 1 ? $" -- {craft.Described} times now" : ""));
+                if (_clock() - craft.DescribedSaidAt >= DescribedSaidEverySeconds)
+                {
+                    Log($"{p.Name} says how {blob.Key} is built, {Blob.Size(blob.Data.Length)}"
+                        + (craft.Described > 1 ? $" -- {craft.Described} times now" : ""));
+                    craft.DescribedSaidAt = _clock();
+                }
                 craft.Universe = stamped.Universe;
                 _gone.Remove(blob.Key);
                 foreach (Player other in _players.Values.Where(q => q.Loaded && q != p)) other.Link.Send(craft.Definition, _clock(), replaces: blob.Key);
@@ -2151,10 +2177,13 @@ public sealed class GameServer : IDisposable
                 return;
             }
             // Asked for, and held to what the room can fly: the governor climbs back towards the rest.
-            // Their own ask, so whatever ceiling the governor had found is let go of; if the new speed
-            // cannot be flown either it will have found it again within the second.
-            (_warpWanted, _warpCeiling, _warpCeilingWho) = (speed, double.PositiveInfinity, 0);
-            RunWarp((float)Reached(_warpSpeed, Flyable(speed)), now);
+            // Their own ask lets go of a ceiling the governor found a while ago, which a machine
+            // comfortable again never says it has left behind -- but not of one just found. Let go
+            // of at once, an ask of 30x in a room that had just fallen to 3.8x was run at 30x, which
+            // left a game 12.6 s behind before it fell again eight seconds later.
+            _warpWanted = speed;
+            if (now - _warpCeilingAt >= CeilingKeptSeconds) (_warpCeiling, _warpCeilingWho) = (double.PositiveInfinity, 0);
+            RunWarp((float)Math.Min(Reached(_warpSpeed, Flyable(speed)), _warpCeiling), now);
             _governNext = now + GovernEverySeconds;
             return;
         }
@@ -2329,6 +2358,7 @@ public sealed class GameServer : IDisposable
     private void EndWarp(double now, string why)
     {
         if (_warpPhase == Wire.WarpPhase.None) return;
+        SayRise(now);
         (_warpPhase, _warpSpeed, _warpWanted, _warpQuietSince, _warpNext) = (Wire.WarpPhase.None, 1f, 1f, now, 0.0);
         (_warpCeiling, _warpCeilingWho) = (double.PositiveInfinity, 0);
         _warpVotes.Clear();
@@ -2468,6 +2498,12 @@ public sealed class GameServer : IDisposable
     private const double HeardWithinSeconds = 0.05, MostRoundTripSeconds = 2.0;
 
     private const double GovernEverySeconds = 1.0, GovernFall = 0.8, GovernStep = 1.5, GovernBackOff = 0.6;
+
+    // How long a ceiling the governor found outlasts its asker asking again, s, and how often a long climb is said.
+    private const double CeilingKeptSeconds = 30.0, RiseSaidEverySeconds = 30.0;
+
+    // How often one craft's descriptions are written in the log, s; the count in the line says how many came between.
+    private const double DescribedSaidEverySeconds = 10.0;
 
     // How far apart two of a game's words on its lateness may be and still say which way it is going.
     private const double SlipOverAtLeast = 0.2, SlipOverAtMost = 3.0;
@@ -2611,15 +2647,35 @@ public sealed class GameServer : IDisposable
         {
             next = Math.Max(at, Math.Min(Math.Min(_warpWanted, at * GovernStep), Math.Min(room, _warpCeiling)));
         }
-        if (Math.Abs(next - at) < 0.01) return;
+        if (Math.Abs(next - at) < 0.01)
+        {
+            // A climb that has stopped short of the ask, held by the room or a ceiling, is said where it stopped.
+            SayRise(now);
+            return;
+        }
 
         // What it fell from is as fast as this warp goes from here, unless the machine it fell for
         // says otherwise or its asker asks again.
-        if (next < at) (_warpCeiling, _warpCeilingWho) = (Math.Max(1.0, at * GovernFall), limits);
+        if (next < at) (_warpCeiling, _warpCeilingWho, _warpCeilingAt) = (Math.Max(1.0, at * GovernFall), limits, now);
         RunWarp((float)next, now);
-        Log(next < at
-            ? $"the world falls to {next:0.##}x: {why}"
-            : $"the world rises to {next:0.##}x of {_warpWanted:0.##}x");
+        if (next < at)
+        {
+            SayRise(now);
+            Log($"the world falls to {next:0.##}x: {why}");
+            return;
+        }
+        // A climb said once, where it stops, and not at every step of it: a step a second was a
+        // quarter of the server's log on a day of warps.
+        if (double.IsNaN(_risingFrom)) (_risingFrom, _riseSaidAt) = (at, now);
+        if (next >= _warpWanted - 0.01 || now - _riseSaidAt >= RiseSaidEverySeconds) SayRise(now, next);
+    }
+
+    private void SayRise(double now, double? to = null)
+    {
+        if (double.IsNaN(_risingFrom)) return;
+        double reached = to ?? _warpSpeed;
+        if (reached > _risingFrom + 0.01) Log($"the world rises from {_risingFrom:0.##}x to {reached:0.##}x of {_warpWanted:0.##}x");
+        (_risingFrom, _riseSaidAt) = (double.NaN, now);
     }
 
     /// <summary>
@@ -2660,7 +2716,13 @@ public sealed class GameServer : IDisposable
                     again.Crafts++;
                     Add(back, again.Name, key);
                 }
-                else if (now >= craft.KeptUntil)
+                // Nor while they are on their way back: a game joining again is in the roster long
+                // before it has loaded the world, and the hold ran out under three of them on
+                // ksamp.gg, one in the same second it joined. Its Discord login may not have come
+                // yet either, so its name answers for it until it has loaded.
+                // For as long as a load is let take, and no longer: a game that never finishes
+                // loading would otherwise hold the craft from everybody.
+                else if (now >= craft.KeptUntil && !_players.Values.Any(q => !q.Loaded && now - q.JoinedAt < LoadingSilentSeconds && MayBeKeptFor(craft, q)))
                 {
                     craft.Owner = 0;
                     Add(lapsed, craft.KeptName, key);
@@ -2690,7 +2752,12 @@ public sealed class GameServer : IDisposable
                 craft.AttendedAt = now;
                 continue;
             }
-            if (now - craft.AttendedAt < Options.LapseWithin) continue;
+            // Longer for a protected craft, which is a station somebody built and keeps, not a
+            // stage: on ksamp.gg a player's protected station went to a passer-by watching it for
+            // four seconds while its owner looked at a friend's craft for ten, and the owner, a few
+            // seconds behind the world, could not have it back.
+            double within = Protected.Has(key) ? Math.Max(Options.LapseWithin, ProtectedLapseSeconds) : Options.LapseWithin;
+            if (now - craft.AttendedAt < within) continue;
             // Only a craft somebody else is waiting on. Most of a world is parked craft nobody is
             // looking at, and letting those go handed them round hundreds of times an hour, each
             // time moving the camera of whoever happened to be watching one.
@@ -2703,7 +2770,7 @@ public sealed class GameServer : IDisposable
 
             (craft.Owner, craft.FreedFor, craft.FreedAt) = (0, waiting.Id, now);
             any = true;
-            Log($"{key} is {waiting.Name}'s to take: {owner.Name} has not been near it for {Options.LapseWithin:0} s, and {waiting.Name} has watched it for {now - waiting.WatchingSince:0} s");
+            Log($"{key} is {waiting.Name}'s to take: {owner.Name} has not been near it for {within:0} s, and {waiting.Name} has watched it for {now - waiting.WatchingSince:0} s");
         }
         foreach ((string who, List<string> keys) in back) Log($"{who} is back, and has {Named(keys)} again");
         foreach ((string who, List<string> keys) in lapsed) Log($"{who} did not come back within {Options.KeptAway:0} s, so {Named(keys)} {(keys.Count == 1 ? "is" : "are")} nobody's now");
@@ -2719,6 +2786,9 @@ public sealed class GameServer : IDisposable
     // By Discord id where they left logged in, which a name is not proof of; by name otherwise.
     private static bool KeptFor(Craft c, Player p) =>
         c.KeptDiscord.Length > 0 ? c.KeptDiscord == p.DiscordId : string.Equals(c.KeptName, p.Name, StringComparison.OrdinalIgnoreCase);
+
+    private static bool MayBeKeptFor(Craft c, Player p) =>
+        KeptFor(c, p) || (p.DiscordId.Length == 0 && string.Equals(c.KeptName, p.Name, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Whether a player flies something else close by a craft they hold, which is attending it as

@@ -695,6 +695,10 @@ public sealed class Client : IDisposable
         _link.Pump(now, Send);
         if (now - _heardAt > SilentSeconds)
         {
+            // Said on the way out, in case the server is there and it is this end that lost word:
+            // its seat is then let go of at once, rather than held by the keepalive's last words
+            // while this game comes back beside it under a second name.
+            if (Joined && _foreignVersion == 0) Send(new Wire.Bye("lost word of the server", _session));
             Leave(_foreignVersion != 0 ? $"lost connection: the server was updated, and now {Versions(_foreignVersion)}"
                   : double.IsFinite(ClosingAt) ? $"lost connection: the server stopped{(ClosingWhy.Length > 0 ? $" ({ClosingWhy})" : "")} without saying goodbye"
                   : "lost connection: nothing from the server for ten seconds");

@@ -91,7 +91,13 @@ public sealed class Udp : IDisposable
                 if (!_socket.Poll(LookEveryMicroseconds, SelectMode.SelectRead)) continue;
                 int n = _socket.ReceiveFrom(buffer, ref any);
                 Received++;
-                if (_in.Count < MostQueued) _in.Enqueue((buffer[..n], (IPEndPoint)any, _clock()));
+                // The oldest given up, not the newest. A game whose frame loop stood still for three
+                // minutes on ksamp.gg came back to a full queue of datagrams minutes old, the newest
+                // having been dropped at the door, and took the newest it had as the last it had heard
+                // of the server: it left in the same millisecond its frames resumed, and joined again
+                // beside its own seat as a second player of its name.
+                while (_in.Count >= MostQueued) _in.TryDequeue(out _);
+                _in.Enqueue((buffer[..n], (IPEndPoint)any, _clock()));
             }
             // Inside a game, anything thrown on any thread ends it.
             catch (Exception)

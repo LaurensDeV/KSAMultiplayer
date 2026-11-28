@@ -57,7 +57,7 @@ id are `KSAMultiplayer`, and the server is one executable, `ksamp-server`.
    game's own gauges and navball show their craft, with the Δv and propellant their game has; the
    gauges' buttons do nothing, since the craft is theirs. **Give control** on the row of somebody
    spectating you hands them the craft you are flying, which you go on watching. **Enter** opens a chat line, **Enter** sends
-   it; a line behind a `/` goes to the server as a command instead, and is said to nobody. Another player's craft carries their name, and is theirs: you can watch it, not fly it. While you watch it the gauges are its, and your keys do nothing until you go back to your own craft. One its owner has left for ten seconds is yours if you have watched it for three while flying nothing.
+   it; a line behind a `/` goes to the server as a command instead, and is said to nobody. Another player's craft carries their name, and is theirs: you can watch it, not fly it. While you watch it the gauges are its, and your keys do nothing until you go back to your own craft. One its owner has left for ten seconds is yours if you have watched it for three while flying nothing; a protected one only after its owner has left it for thirty seconds.
 
 Once you're in:
 
@@ -100,6 +100,9 @@ Once you're in:
 - **On the developer's test server at `ksamp.gg`**, and on no other, your game sends the server its
   logs of your last few sessions when you join, the mod's and KSA's own, with addresses and your user name taken out,
   so what went wrong can be found. The chat says when it has.
+- **If KSA itself will not start** and its log says `Unable to load DLL 'glfw3' ... An Application
+  Control policy has blocked this file`, that is Windows Smart App Control refusing KSA's own files,
+  not this mod: allow KSA in Windows Security, or turn Smart App Control off.
 - **Rename a craft.** Type `/rename New name` in the chat to rename the craft you're flying, if it's
   yours. It's renamed in every game, crew and all. A protected craft can only be renamed by an admin,
   who can rename any craft with `/rename Old name -> New name`.
@@ -298,7 +301,7 @@ like `quit`.
 | `--clear-pads` | `KSAMP_CLEAR_PADS` | `true` | clear away debris left on a launchpad for five minutes, and a craft only when its site is full |
 | `--warp-answer` | `KSAMP_WARP_ANSWER` | `30` | seconds everyone has to answer a warp |
 | `--stop-notice` | `KSAMP_STOP_NOTICE` | `15` | seconds the players are shown a countdown before the server stops; `0` for none |
-| `--lapse-within` | `KSAMP_LAPSE_WITHIN` | `10` | seconds a craft stays its owner's once another player flying nothing has watched it for 3 s and they are neither in it, looking at it, nor flying something within 10 km of it |
+| `--lapse-within` | `KSAMP_LAPSE_WITHIN` | `10` | seconds a craft stays its owner's once another player flying nothing has watched it for 3 s and they are neither in it, looking at it, nor flying something within 10 km of it; a protected craft stays theirs at least 30 s |
 | `--kept-away` | `KSAMP_KEPT_AWAY` | `120` | seconds a player's craft are kept for them after they leave, nobody else's, and theirs again if they rejoin under the same Discord account (or name); `0` lets them go at once. Meanwhile a save from another game that lacks them is not taken as the world; after it, one that lacks a craft nothing said went is taken only once every game in the world has sent one without it. Not after a kick |
 | `--speed` | `KSAMP_SPEED` | `1` | how fast universe time runs |
 | `--empty-world` | `KSAMP_EMPTY_WORLD` | | start with an empty world of this system (`SolLite` or `Sol`) instead of waiting for a player; also what `fresh` puts in place |

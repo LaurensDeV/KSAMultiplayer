@@ -336,7 +336,9 @@ stranger sent it.
   flying it this second. What they owned is kept for them for `--kept-away` seconds, two minutes by
   default, under `Wire.Away` (255, an owner no player is given), and is theirs again the moment they
   are back in the world under the same Discord account, or the same name if they had none; after
-  that it is nobody's. Let go of at once, a rocket mid-docking went on `ksamp.gg` to the player
+  that it is nobody's. Not while a game of that name is in the roster and still loading the world,
+  whose Discord login may not have come yet: on `ksamp.gg` the hold ran out under three games on
+  their way back, one in the second it joined. Let go of at once, a rocket mid-docking went on `ksamp.gg` to the player
   watching it in the second its pilot had dropped, and he came back two seconds later to find it
   taken and its RCS propellant spent. Not after a kick. Protocol 36, since a game of 35 would look
   255 up as a player, find nobody and take the craft.
@@ -375,7 +377,10 @@ stranger sent it.
   nobody who joined after could build them again. A game that loads the world later is handed the
   definitions newer than the world it was sent and those that world lacks -- only of craft another
   player has: one described by somebody who has since left is nobody's, and a craft that is
-  nobody's and in no world is forgotten.
+  nobody's and in no world is forgotten. The server writes a craft's description in its log once
+  in ten seconds at most, the count in the line saying how many came before: a craft coming apart
+  is described every second or two for a minute, and those lines were 40% of a day's log on
+  `ksamp.gg`.
 
 It passes every state on to every other game in the world, checks a state comes from the craft's
 owner, and passes chat on. It refuses a player with another KSA build than it was built for (`KsaBuild` in `Directory.Build.props`, written into the server when it is built and checked against the assemblies whenever the mod is; the operator's `ksa-build` says another), or one whose mods are not the world's
@@ -533,7 +538,18 @@ name, and a lost Sun is logged, told to the server and shown to the player once.
      that shares its owner's bubble between freefall and manoeuvring by itself. While its owner
      burns and the copy is on rails here, which throws away what the pull writes, it is put on its
      owner's orbit every half second it is over 25 m out, and what the pull did is written down once
-     a second. Without physics it is placed once a second at most, and only if 25 m out. A warp's
+     a second. Measured and put against where `Track` has its owner's craft at this world's time,
+     with the engine's push carried, and not the newest word coasted there: an orbit knows nothing
+     of an engine, and on `ksamp.gg` a station half way through a 200 s burn was put 90 to 480 m
+     twice a second for ten minutes in a game some seconds off the newest word, each put-on taking
+     it out of the physics it went straight back into. A copy put on and found no nearer by half,
+     three times running, is put on less and less often, at most every 8 s, and that is logged once.
+     Seen in two games 2.5 s from the server each way, which left the watcher's world 20 s behind
+     its owner's, through a 70 s burn of the 89-part Rocket: the copy stood 480 m from its owner's
+     craft at the median and the watcher logged 15 put-ons, where the build before stood it 2,460 m
+     off and logged 140, about 100 m twice a second. The same target put on every half second was
+     1,360 m off, so putting it on less often costs nothing here. At 50 ms each way the copy was
+     within 5 m throughout, and never more than 25 m out. Without physics it is placed once a second at most, and only if 25 m out. A warp's
      step is too long to draw a craft on over, so through a warp the pull only turns it as its
      owner has it, in its physics state and in the craft's own attitude, which is what KSA's step
      on rails starts from when there is no spin to carry on. Left alone on rails, KSA carries a
@@ -1668,6 +1684,19 @@ against KSA `2026.11.10.5801` with StarMap 0.5.3:
 What is waiting on a session with several players on the live server is listed, as things to look
 for, in `docs/LIVE-CHECKS.md`.
 
+- **KSA's power forecast, kept from ending the game.** A bug in KSA 2026.11.25.5949:
+  `ElectricalCircuits` keeps the batteries it found, and compacting the parts a craft has handed to
+  another renumbers the battery states without marking it dirty, so `PowerForecast.Compute` reads
+  past the end. It is drawn every frame, so a craft in that state ended the game whenever it came
+  into view: one player on `ksamp.gg` four times in four minutes on 2026-11-27, each about eighty
+  seconds after joining a world holding a docked station. A finalizer forecasts nothing for that
+  frame, marks the craft's circuits dirty so KSA lists them again, and logs the craft once. Built;
+  not seen in a game, since nothing here makes a craft get into that state.
+- **Craft nobody owns that leave at once.** A world being unloaded loses most of what nobody owns
+  in one frame, and those are not said gone. A breakup does too, and leaves its pieces here under
+  the name of what came apart, so a craft with a piece `<name>_…` still here is not counted: a cube
+  coming apart in a pile of old wreckage was read as an unload three times in a second on
+  `ksamp.gg`, and every other world kept the pieces. Built; not seen in a game.
 - **The transfer planner, kept on its craft while craft come and go.**
   TEMPORARY: KSA transfer planner workaround, to be deleted when KSA is fixed: the banner atop
   `src/Mod/Planner.cs` says how to tell, and lists every piece. A bug in KSA itself, reported to
@@ -1679,7 +1708,12 @@ for, in `docs/LIVE-CHECKS.md`.
   does, and it ended one player's game five times in a day on 2026-11-28. `Planner` points the
   planner again at the objects it held after every `CelestialSystem.Deregister` and `Rename`, lets
   it go before `DestroyAllVehicles`, and stops a calculation under way before a body's children
-  change. Seen on 2026-11-28, offline: the steps above no longer crash, the planner keeps Copy as
+  change: a craft built here, and one this game moves round another body (`Planner.BeforeMoving`,
+  before every `Teleport`, `TeleportToLocation` and `SetFlightPlan` the mod makes), since KSA moves
+  it between the two bodies' children there and then; another player's craft reaching the Moon
+  did that six times in the week's logs. Seen with two games: Alpha's craft put round Luna with Bravo's
+  planner open, and Bravo's copy followed it there and played on. Not seen: a porkchop under way
+  at that moment, which the bridge cannot start. Seen on 2026-11-28, offline: the steps above no longer crash, the planner keeps Copy as
   its source, and destroying its destination puts it on the first body in the list. Not seen:
   stopping a porkchop under way, which needs a craft to come or go in the seconds it is worked out.
 
@@ -1875,7 +1909,18 @@ for, in `docs/LIVE-CHECKS.md`.
   fifth site, and there is no before to compare against.
 - **The keepalive under a real stall.** Driven over loopback by stopping a client's `Update` and
   putting the clock forward: two minutes of a frozen frame loop keeps its place, ten and a third
-  minutes let it go. What has not been watched is KSA itself hitching -- a rebuild, a scene load -- and the session
+  minutes let it go. On `ksamp.gg` it held a game through stalls of 51 s and 95 s, and the game
+  itself then left after ones of 185 s and 354 s, in the millisecond its frames came back: its
+  socket's queue of 4,096 had filled and dropped the newest datagrams, so the newest it read was
+  minutes old and it took the server to have gone. It drops the oldest now
+  (`StallAndHoldTests.AQueueNobodyReadsKeepsTheNewest`). A game that does lose word of the server
+  says `Bye` on the way out, and a hello from the same machine and name replaces a seat that is
+  held only by its keepalive, with no ping for three seconds: the game that came back two seconds
+  later was "Spacecat Sawyer 2" until it left again, and its craft held under the old name went to
+  nobody. Seen with two games on 2026-11-28: Bravo's frame loop stood still for 300 s
+  (`stall {"seconds":300}`) while Alpha flew, past the queue's 4,096 at twenty states a second, and
+  it stayed in the world, its keepalive speaking 149 times. The goodbye and the seat taken back from
+  a keepalive are driven over loopback only. What has not been watched is KSA itself hitching -- a rebuild, a scene load -- and the session
   surviving it, which is the thing it was written for.
 - **Another mod writing what this one writes.** The prefixes on both `SetSimulationSpeed` and on
   `Vehicle.PrepareWorker` are given `Priority.Last`, so they are the word that stands when another
@@ -2185,7 +2230,12 @@ for, in `docs/LIVE-CHECKS.md`.
   climbs into the same ceiling and falls out of it once a second for as long as the warp lasts.
   The ceiling is that one machine's, and lifts when that machine says it can fly past it or leaves.
   The line the server writes when the world falls names the player whose game it fell for, which
-  is the game whose own log says why.
+  is the game whose own log says why. A climb is one line, where it reaches the ask or stops short of
+  it, or every 30 s of a long one: a line a step was a quarter of the server's log on a day of warps. An asker asking again
+  lets go of a ceiling found more than 30 s before, which a machine comfortable again never says
+  it has left behind, and not of one just found: an ask of 30x a moment after the room fell to 3.8x
+  for a game losing ground was run at 30x, and that game was 12.6 s behind before it fell again. A
+  warp cancelled for want of answers names who gave none.
   A climb is never a fall: a machine saying it flies a little less than the world is running at
   holds the world where it is and sets no ceiling.
   The server also watches each game's lateness from one ping to the next, as a share of what the
@@ -2280,7 +2330,10 @@ for, in `docs/LIVE-CHECKS.md`.
   watching a craft when it came free. Waiting means flying nothing, which is the only game that
   takes a watched craft, and having watched it for three seconds, so the camera passing over it is
   not waiting: one player flicking through the vessel list freed thirty craft in a minute, and of
-  330 craft let go of in an evening 220 went to nobody. Let go of, a craft is kept for that player
+  330 craft let go of in an evening 220 went to nobody. A protected craft stays its owner's for thirty
+  seconds at least: on `ksamp.gg` a player's protected station went to a passer-by watching it for
+  four seconds while its owner looked at a friend's craft for ten, and the owner, a few seconds
+  behind the world, could not have it back before it was wrecked. Driven over loopback. Let go of, a craft is kept for that player
   for five seconds against any other game's ask that is not to fly it, since it is still in its last
   owner's physics and their game held it again for being near before the watcher's had heard. The
   game takes a craft nobody has by the same three seconds of watching.

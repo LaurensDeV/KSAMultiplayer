@@ -9,6 +9,19 @@ The players' logs are on the server, under `player-logs/<day>/` in the `ksamp-wo
 
 ## Not yet released
 
+- **A long stall stays in.** A player whose game stands still for minutes (a giant craft in the
+  editor) should come back as themselves: their log `the game stood still for N s`, and no `lost
+  connection: nothing from the server` straight after, nor a `<name> 2` in the server's roster.
+- **A copy of a craft under a long burn settles.** While somebody burns for minutes near another
+  player, the watcher's log should not say `was N m off its owner's orbit` twice a second for long;
+  if it cannot settle it should say `as far off each time` once and then far less often.
+- **A protected station stays its owner's.** The server's log should say `is <name>'s to take` of a
+  protected craft only after `has not been near it for 30 s`.
+- **The power forecast.** A game that would have ended in `PowerForecast.Compute` should log
+  `KSA's power forecast for <craft> failed` once and play on.
+- **The server's log is shorter.** One `the world rises from` line a climb, and `says how <craft>
+  is built` at most once in ten seconds a craft.
+
 - **A watched station keeps its RCS propellant.** With one player flying a station at RATE and
   another near it, the server's saved world should hold the station's RCS tanks at what its owner's
   game shows, after the watcher has saved it and after a restart. Seen in two games with a 5 t
