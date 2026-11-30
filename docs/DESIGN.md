@@ -1694,6 +1694,17 @@ for, in `docs/LIVE-CHECKS.md`.
   seconds after joining a world holding a docked station. A finalizer forecasts nothing for that
   frame, marks the craft's circuits dirty so KSA lists them again, and logs the craft once. Built;
   not seen in a game, since nothing here makes a craft get into that state.
+- **A kitten seated behind the hatch it boarded by.** TEMPORARY: KSA boarding workaround, to come
+  out when KSA fixes it (reported 2026-11-30; the banner in `Hooks.cs` says how to tell and what to
+  remove). A bug in KSA 2026.11.25.5949, not the mod's:
+  `KittenEva.BoardVehicle` hands `Vehicle.AddCrew` the hatch's seat as a part template id and a
+  seat id, and `AddCrew` takes the first seat in the craft that matches. On `ksamp.gg` on
+  2026-11-30 a kitten crossed Purrpose One, which has two `MediumCapsuleA`s docked, boarded the
+  second and was back in the seat it had left in the first, alone on the server. A prefix seats it
+  in the hatch's own seat while `BoardVehicle` runs, and leaves every other `AddCrew` to KSA. Seen
+  in a game alone on 2026-11-30 with the report's two saves: Hepuff boarding at the Rocket's hatch
+  sits in the Rocket's pod in both, where unmodded KSA seats them in the Gemini7's or refuses. Not
+  yet seen on a server.
 - **Craft nobody owns that leave at once.** A world being unloaded loses most of what nobody owns
   in one frame, and those are not said gone. A breakup does too, and leaves its pieces here under
   the name of what came apart, so a craft with a piece `<name>_…` still here is not counted: a cube

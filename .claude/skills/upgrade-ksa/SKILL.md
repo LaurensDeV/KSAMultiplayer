@@ -228,6 +228,12 @@ still holds.
 
 Add a row whenever a fix depends on the engine *doing* something rather than *declaring* it.
 
+### Workarounds for KSA's own bugs, which may now be dead weight
+
+`grep -rn "TEMPORARY: A WORKAROUND FOR A BUG IN KSA" src` finds the banner over each one. Every
+banner gives the steps that show the bug in an **unmodded** game, what to look for in the decompiled
+source, and everything to remove once KSA has fixed it. Check each one against the new build.
+
 ## 4. The save format, because nothing compiles against it
 
 The handover is the mod's payload, and it is KSA's own serialisation of a universe. A change there
