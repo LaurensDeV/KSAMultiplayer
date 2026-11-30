@@ -73,6 +73,8 @@ section { margin-top: 36px; }
   width: 100%; padding: 10px 13px; border-radius: 10px; border: 1px solid var(--line2); background: var(--panel); color: var(--text); font: inherit; font-size: 14px;
 }
 .search input::placeholder { color: var(--faint); }
+.old { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 14px; cursor: pointer; user-select: none; }
+.old input { accent-color: var(--accent); margin: 0; }
 
 .rows { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0; }
 a.row {
@@ -241,7 +243,12 @@ const SYSTEMS = { SolLite: "Earth and Moon" };
 
 const view = document.getElementById("view");
 // whoOpen keeps the list of players folded out across the redraw every refresh does.
-const state = { all: null, failed: false, index: null, indexFailed: false, at: 0, filter: "", whoOpen: false };
+// showOld is kept in the browser, so somebody who asked to see outdated servers keeps seeing them.
+const state = { all: null, failed: false, index: null, indexFailed: false, at: 0, filter: "", whoOpen: false, showOld: remembered() };
+
+function remembered() {
+  try { return localStorage.getItem("showOld") === "1"; } catch { return false; }
+}
 
 function h(tag, attrs, ...kids) {
   const e = document.createElement(tag);
@@ -359,8 +366,16 @@ function icon(id) {
   }
   return box;
 }
+// The newest protocol on the list is the one the latest mod speaks, near enough: a server on an
+// older one turns that mod away, and most such servers were simply never updated.
+function newestProtocol() {
+  return Math.max(0, ...(state.all?.servers || []).map(c => Number(c.listed.protocol) || 0));
+}
+const outdated = s => Number(s.protocol) > 0 && Number(s.protocol) < newestProtocol();
+
 function pills(s) {
   return [
+    outdated(s) && h("span", { class: "pill muted", title: `Protocol ${s.protocol}: the latest mod cannot join it` }, "Outdated"),
     s.password && h("span", { class: "pill warn" }, "Password"),
     s.max > 0 && s.players >= s.max && h("span", { class: "pill bad" }, "Full"),
   ];
@@ -386,28 +401,41 @@ function listView() {
     return [...head, h("p", { class: `note ${state.failed ? "bad" : ""}`, style: "margin-top:30px" },
       state.failed ? "The list could not be read just now. It is asked again every half minute." : "Reading the list…")];
   }
-  const rows = state.all.servers.map(c => c.listed);
+  const rows = shown(), old = state.all.servers.filter(c => outdated(c.listed)).length;
   const online = rows.reduce((n, s) => n + Math.max(0, s.players || 0), 0);
   const list = h("ul", { class: "rows" }, items());
   const search = h("input", { type: "search", placeholder: "Search servers and mods", value: state.filter, "aria-label": "Search servers and mods",
     oninput: e => { state.filter = e.target.value; list.replaceChildren(...items()); } });
+  const showOld = h("input", { type: "checkbox", checked: state.showOld,
+    onchange: e => {
+      state.showOld = e.target.checked;
+      try { localStorage.setItem("showOld", state.showOld ? "1" : "0"); } catch { }
+      draw();
+    } });
   return [
     ...head,
     h("div", { class: "bar" },
       h("span", { class: "tally" }, h("b", {}, String(rows.length)), rows.length === 1 ? "server" : "servers"),
       h("span", { class: `tally ${online > 0 ? "live" : ""}` }, h("b", {}, String(online)), online === 1 ? "player online" : "players online"),
+      old > 0 && h("label", { class: "old" }, showOld, old === 1 ? "Show 1 outdated server" : `Show ${old} outdated servers`),
       h("label", { class: "search" }, search)),
     list,
   ];
 }
 
+// The servers listed, less those on an old protocol unless they were asked for.
+function shown() {
+  return state.all.servers.map(c => c.listed).filter(s => state.showOld || !outdated(s));
+}
+
 // The rows the search box leaves, from the list as it stands now.
 function items() {
-  const rows = state.all.servers.map(c => c.listed), q = state.filter.trim().toLowerCase();
+  const rows = shown(), q = state.filter.trim().toLowerCase();
   const now = !q ? rows : rows.filter(s =>
     [s.name, s.host, s.system, world(s), s.mods, ...who(s), ...mods(s).map(m => listing(m.id)?.authored?.name || "")]
       .some(t => String(t || "").toLowerCase().includes(q)));
-  if (now.length === 0) return [h("li", { class: "note" }, rows.length === 0 ? "No server is listed right now." : "No server matches that.")];
+  if (now.length === 0) return [h("li", { class: "note" }, rows.length > 0 ? "No server matches that."
+    : state.all.servers.length > 0 ? "Every server listed right now is outdated." : "No server is listed right now.")];
   return now.map(row);
 }
 
