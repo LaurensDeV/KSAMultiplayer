@@ -247,11 +247,12 @@ directory in `directories.txt` answers, one row to an address:
   "servers": [ { "listed": { "host": "cars.ksamp.gg", "port": 50101, "name": "Cars" }, "by": ["ksamp.gg", "ksamp.safeshows.dev"] } ] }
 ```
 
-A server on an older protocol than the newest on the list is left off it, since the latest mod
-cannot join it and most such servers were simply never updated. *Show outdated servers* beside the
-counts puts them back, marked *Outdated*, and the browser remembers the choice. Its own page is
-still at its address. The newest on the list is the page's measure because the page knows no
-other: a server a release ahead of the rest hides them all, until they update too.
+A server on an older protocol than the newest on the list is marked *Outdated*, since the latest
+mod cannot join it. One more than a protocol behind is left off the list as well: one release
+behind is a server not yet updated, as most are for a while after each release, and further is one
+nobody is updating. *Show outdated servers* beside the counts puts those back, and the browser
+remembers the choice. Its own page is still at its address. The newest on the list is the page's
+measure because the page knows no other.
 
 Each server has a page of its own under it, `GET /s/cars.ksamp.gg` -- the address as a player
 types it, or with its port written out. It is the same file; what differs is the head, which the

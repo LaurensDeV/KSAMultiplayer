@@ -372,6 +372,9 @@ function newestProtocol() {
   return Math.max(0, ...(state.all?.servers || []).map(c => Number(c.listed.protocol) || 0));
 }
 const outdated = s => Number(s.protocol) > 0 && Number(s.protocol) < newestProtocol();
+// One release behind is a server not yet updated, as most are for a while after each release, and
+// it stays on the list; further behind than that is one nobody is updating.
+const forgotten = s => Number(s.protocol) > 0 && Number(s.protocol) < newestProtocol() - 1;
 
 function pills(s) {
   return [
@@ -401,7 +404,7 @@ function listView() {
     return [...head, h("p", { class: `note ${state.failed ? "bad" : ""}`, style: "margin-top:30px" },
       state.failed ? "The list could not be read just now. It is asked again every half minute." : "Reading the list…")];
   }
-  const rows = shown(), old = state.all.servers.filter(c => outdated(c.listed)).length;
+  const rows = shown(), old = state.all.servers.filter(c => forgotten(c.listed)).length;
   const online = rows.reduce((n, s) => n + Math.max(0, s.players || 0), 0);
   const list = h("ul", { class: "rows" }, items());
   const search = h("input", { type: "search", placeholder: "Search servers and mods", value: state.filter, "aria-label": "Search servers and mods",
@@ -423,9 +426,9 @@ function listView() {
   ];
 }
 
-// The servers listed, less those on an old protocol unless they were asked for.
+// The servers listed, less those far behind unless they were asked for.
 function shown() {
-  return state.all.servers.map(c => c.listed).filter(s => state.showOld || !outdated(s));
+  return state.all.servers.map(c => c.listed).filter(s => state.showOld || !forgotten(s));
 }
 
 // The rows the search box leaves, from the list as it stands now.
