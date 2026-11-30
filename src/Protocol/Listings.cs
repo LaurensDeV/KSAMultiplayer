@@ -26,6 +26,7 @@ namespace KSAMultiplayer;
 /// is what a link to the server's mods is known by, so a page that makes such a link from a
 /// listing makes the one a game would.
 /// </param>
+/// <param name="Who">The names of who is on it, as the server last said them; null where it said none. Fewer than <paramref name="Players"/> where it had more than fit in its answer.</param>
 public sealed record Listed(
     string Host,
     int Port,
@@ -39,7 +40,8 @@ public sealed record Listed(
     string Mods = "",
     long Seen = 0,
     bool Srv = false,
-    string Id = "");
+    string Id = "",
+    string[]? Who = null);
 
 /// <summary>
 /// What a directory answers, and the whole of what one has to be able to do.

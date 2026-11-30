@@ -120,6 +120,8 @@ public class WireTests
                      RoundTrip(new Wire.Welcome(0, "", "Moon base", true, "c00kie", "SolLite", LinkId: "moon-base")));
         Assert.Equal(new Wire.Facts("Moon base", "SolLite", true, "Core", 3, 16, Wire.WelcomeFlags.None, "B1", LinkId: "moon-base"),
                      RoundTrip(new Wire.Facts("Moon base", "SolLite", true, "Core", 3, 16, Wire.WelcomeFlags.None, "B1", LinkId: "moon-base")));
+        // Names in a record are compared one by one: an array is equal only to itself.
+        Assert.Equal(["Alice", "Bob"], Assert.IsType<Wire.Facts>(RoundTrip(new Wire.Facts("Moon base", "SolLite", true, "Core", 2, 16, Wire.WelcomeFlags.None, "B1", Who: ["Alice", "Bob"]))).Who!);
         Assert.Equal(new Wire.Ask(), RoundTrip(new Wire.Ask()));
         Assert.Equal(new Wire.Facts("Moon base", "SolLite", true, "Core,KSAMultiplayer", 3, 16, Wire.WelcomeFlags.Password, "2026.11.10.5801"),
                      RoundTrip(new Wire.Facts("Moon base", "SolLite", true, "Core,KSAMultiplayer", 3, 16, Wire.WelcomeFlags.Password, "2026.11.10.5801")));
@@ -255,6 +257,15 @@ public class WireTests
         Assert.InRange(Wire.Write(new Wire.Facts(new string('n', 64), new string('s', 24), true, wide, 255, 255, Wire.WelcomeFlags.Password, new string('b', 64),
                                                  LinkId: new string('i', Wire.IdChars)), buffer),
                        1, Wire.AskBytes);
+
+        // A full server's names, in the widest writing, past what an answer has room for: as many
+        // as fit are said, and the count says how many that was.
+        string[] who = [.. Enumerable.Range(0, 250).Select(i => new string('猫', Wire.NameChars - 3) + i.ToString("D3"))];
+        int n2 = Wire.Write(new Wire.Facts("Moon base", "SolLite", true, "Core", 250, 250, Wire.WelcomeFlags.None, "B1", Who: who), buffer);
+        Assert.InRange(n2, 1, Wire.AskBytes);
+        string[] said = Assert.IsType<Wire.Facts>(Wire.Read(buffer.AsSpan(0, n2), out _)).Who!;
+        Assert.InRange(said.Length, 1, 249);
+        Assert.Equal(who[..said.Length], said);
     }
 
     [Fact]

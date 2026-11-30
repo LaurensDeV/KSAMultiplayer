@@ -168,6 +168,27 @@ public sealed class ProbesTests
     }
 
     [Fact]
+    public void AServerSaysWhoIsOnItUnlessItWantsAPassword()
+    {
+        using (Rig rig = new())
+        {
+            Client b = rig.Join("Bob"), a = rig.Join("alice");
+            rig.Until(() => a.Joined && b.Joined, what: "both to join");
+            Wire.Facts told = Assert.IsType<Wire.Facts>(Wire.Read(Assert.IsType<byte[]>(Answer(rig, Ask(Wire.Version))), out _));
+            Assert.Equal(["alice", "Bob"], told.Who!);
+        }
+        // Who is in a world is told to whoever could join it.
+        using (Rig rig = new(new ServerOptions { Password = "pw" }))
+        {
+            Client b = rig.Join("Bob", password: "pw");
+            rig.Until(() => b.Joined, what: "a join with the password");
+            Wire.Facts told = Assert.IsType<Wire.Facts>(Wire.Read(Assert.IsType<byte[]>(Answer(rig, Ask(Wire.Version))), out _));
+            Assert.Equal(1, told.Players);
+            Assert.Null(told.Who);
+        }
+    }
+
+    [Fact]
     public void AServerOfAnotherVersionIsAnsweredForWithWhatItIs()
     {
         using Socket elsewhere = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);

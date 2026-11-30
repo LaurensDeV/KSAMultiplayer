@@ -92,4 +92,19 @@ public class EverywhereTests
                      new ServerFacts("Cars", "SolLite", true, "Core,KSAMultiplayer", 0, 16, false, "B1", LinkId: "mpcars"), 0.0);
         Assert.Equal("mpcars", Assert.Single(roster.Snapshot("d", 0.0, DateTimeOffset.UnixEpoch).Servers).Id);
     }
+
+    [Fact]
+    public void WhoIsOnAServerIsPassedOnClipped()
+    {
+        Roster roster = new();
+        roster.Announce("", 50101, System.Net.IPAddress.Parse("45.133.178.13"), 0.0);
+        roster.Heard(Roster.Key("45.133.178.13", 50101),
+                     new ServerFacts("Cars", "SolLite", true, "Core", 2, 16, false, "B1", Who: ["Alice", "Bob"]), 0.0);
+        Listing mine = roster.Snapshot("d", 0.0, DateTimeOffset.UnixEpoch);
+        Assert.Equal(["Alice", "Bob"], Assert.Single(mine.Servers).Who!);
+
+        // Another directory's word for it is a stranger's text, held to a player's name.
+        Listed theirs = new("cars.example.org", 50101, Who: ["", new string('x', 200)]);
+        Assert.Equal([new string('x', Wire.NameChars)], Assert.Single(Everywhere.Merge([From("d", [theirs])]).Servers).Listed.Who!);
+    }
 }

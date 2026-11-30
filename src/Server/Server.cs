@@ -1369,7 +1369,8 @@ public sealed class GameServer : IDisposable
         Wire.Facts facts = new(Options.Name, _worldSystem, _world is not null, WorldMods,
                                (byte)Math.Min(_players.Count, 255), (byte)Math.Min(Options.MaxPlayers, 255),
                                Options.Password.Length > 0 ? Wire.WelcomeFlags.Password : Wire.WelcomeFlags.None, RequiredBuild,
-                               LinkId: Options.Id, Optional: OptionalMods);
+                               LinkId: Options.Id, Optional: OptionalMods,
+                               Who: Options.Password.Length > 0 ? null : [.. _players.Values.Select(p => p.Name).Order(StringComparer.OrdinalIgnoreCase)]);
         // Only a name, a build and three hundred characters of mods, none of them in ASCII, come
         // to more than an ask. Said without the mods then, as a list too long is said clipped:
         // the handshake is what compares them.

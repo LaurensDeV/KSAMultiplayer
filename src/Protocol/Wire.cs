@@ -483,8 +483,15 @@ public static class Wire
     /// before it, which a reader takes as not said.
     /// </param>
     /// <param name="Optional">As on a <see cref="Welcome"/>, after <paramref name="LinkId"/>.</param>
+    /// <param name="Who">
+    /// The names of the players on it, after <paramref name="Optional"/>; null for none said. As
+    /// many as fit in an answer to an ask, so fewer than <paramref name="Players"/> on a busy
+    /// server, and none from a server that wants a password: who is in a world is told to whoever
+    /// could join it.
+    /// </param>
     public sealed record Facts(string ServerName, string System, bool HasWorld, string Mods, byte Players, byte MaxPlayers,
-                               WelcomeFlags Flags, string KsaBuild, ushort Speaks = Version, string LinkId = "", string Optional = "") : Message(Kind.Facts);
+                               WelcomeFlags Flags, string KsaBuild, ushort Speaks = Version, string LinkId = "", string Optional = "",
+                               string[]? Who = null) : Message(Kind.Facts);
 
     /// <param name="Rtt">The player's round trip to the server, s, as that player last measured it; negative until it has.</param>
     /// <param name="Can">The speed that player's game is managing, as a multiple of real time:
@@ -971,6 +978,19 @@ public static class Wire
                 w.Text(f.KsaBuild, 64);
                 w.Text(f.LinkId, IdChars);
                 w.Text(f.Optional, OptionalChars);
+                // Names past what an ask is answered with are left out rather than made room for:
+                // the count says how many there are, and a server may have 250.
+                int count = w.At;
+                w.U8(0);
+                byte said = 0;
+                foreach (string name in f.Who ?? [])
+                {
+                    string clipped = name.Length > NameChars ? name[..NameChars] : name;
+                    if (said == byte.MaxValue || w.At + 1 + Encoding.UTF8.GetByteCount(clipped) > AskBytes) break;
+                    w.Text(clipped, NameChars);
+                    said++;
+                }
+                w.Put(count, said);
                 break;
             case Roster r:
                 w.U8((byte)Math.Min(r.Players.Length, 64));
@@ -1196,7 +1216,7 @@ public static class Wire
                     // which is what a datagram of another version already is to whoever asked.
                     if (r.U8() != ProbeVersion) return null;
                     return new Facts(r.Text(64), r.Text(NameChars), r.U8() != 0, r.LongText(ProbeModsChars), r.U8(), r.U8(), (WelcomeFlags)r.U8(), r.Text(64), version,
-                                     r.More ? r.Text(IdChars) : "", r.More ? r.Text(OptionalChars) : "");
+                                     r.More ? r.Text(IdChars) : "", r.More ? r.Text(OptionalChars) : "", r.More ? Names(ref r) : null);
             }
             if (version != Version) return null;
             Message m = (Kind)data[6] switch
@@ -1288,6 +1308,13 @@ public static class Wire
         return n == 0 ? null : r.Take(n).ToArray();
     }
 
+    private static string[]? Names(ref Reader r)
+    {
+        string[] names = new string[r.U8()];
+        for (int i = 0; i < names.Length; i++) names[i] = r.Text(NameChars);
+        return names.Length == 0 ? null : names;
+    }
+
     private static Roster ReadRoster(ref Reader r)
     {
         Player[] players = new Player[r.U8()];
@@ -1359,6 +1386,9 @@ public static class Wire
         }
 
         public void U8(byte v) => _into[At++] = v;
+
+        /// <summary>A byte written over one already written, for a count known only after what it counts.</summary>
+        public readonly void Put(int at, byte v) => _into[at] = v;
 
         // Cleared rather than skipped: the buffer is the sender's own and holds its last datagram.
         public void Zeros(int n)

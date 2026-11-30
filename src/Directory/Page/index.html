@@ -133,6 +133,25 @@ a.row:hover .go { color: var(--accent); }
 .fact dd small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; margin-top: 2px; }
 .fact .seats .n b { font-size: 17px; }
 
+/* Who is on, folded under the facts */
+.who { border-top: 1px solid var(--line); }
+.who summary {
+  display: flex; align-items: center; gap: 10px; padding: 14px 24px; cursor: pointer; list-style: none;
+  font-size: 15px; font-weight: 650; color: var(--muted); user-select: none;
+}
+.who summary::-webkit-details-marker { display: none; }
+.who summary:hover { color: var(--text); }
+.who summary::after {
+  content: ""; width: 8px; height: 8px; margin-left: auto; border: solid currentColor; border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg); transition: transform .15s;
+}
+.who[open] summary::after { transform: translateY(2px) rotate(-135deg); }
+.who summary .dot { color: var(--good); }
+.who ul { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0 24px 18px; }
+.who li { padding: 4px 11px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.who li.more { background: none; border-style: dashed; color: var(--muted); font-weight: 500; }
+.who p { margin: 0; padding: 0 24px 18px; color: var(--muted); font-size: 14px; }
+
 .steps { list-style: none; margin: 0; padding: 0; counter-reset: step; }
 .steps > li { counter-increment: step; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 16px; padding: 20px 24px; border-top: 1px solid var(--line); }
 .steps > li:first-child { border-top: 0; }
@@ -171,6 +190,8 @@ footer a { color: var(--muted); }
   .fact { padding: 14px 18px; }
   .fact:nth-child(odd) { border-left: 0; }
   .fact:nth-child(n+3) { border-top: 1px solid var(--line); }
+  .who summary { padding-left: 18px; padding-right: 18px; }
+  .who ul, .who p { padding-left: 18px; padding-right: 18px; }
   .hero .title, .steps > li { padding-left: 18px; padding-right: 18px; }
   .steps > li { grid-template-columns: 30px minmax(0, 1fr); gap: 12px; }
   .steps > li::before { width: 30px; height: 30px; }
@@ -219,7 +240,8 @@ const REFRESH_MS = 30000;
 const SYSTEMS = { SolLite: "Earth and Moon" };
 
 const view = document.getElementById("view");
-const state = { all: null, failed: false, index: null, indexFailed: false, at: 0, filter: "" };
+// whoOpen keeps the list of players folded out across the redraw every refresh does.
+const state = { all: null, failed: false, index: null, indexFailed: false, at: 0, filter: "", whoOpen: false };
 
 function h(tag, attrs, ...kids) {
   const e = document.createElement(tag);
@@ -239,6 +261,8 @@ const web = u => typeof u === "string" && /^https:\/\//i.test(u) ? u : null;
 const where = s => s.port === DEFAULT_PORT || s.srv ? s.host : `${s.host}:${s.port}`;
 const key = s => `${s.host}:${s.port}`.toLowerCase();
 const said = s => s.name || where(s);
+// The names a server said of who is on it; none from one built before it said them, or that wants a password.
+const who = s => Array.isArray(s.who) ? s.who.filter(n => typeof n === "string" && n) : [];
 
 function mods(s) {
   return String(s.mods || "").split(",").map(e => e.trim()).filter(Boolean).map(e => {
@@ -381,7 +405,7 @@ function listView() {
 function items() {
   const rows = state.all.servers.map(c => c.listed), q = state.filter.trim().toLowerCase();
   const now = !q ? rows : rows.filter(s =>
-    [s.name, s.host, s.system, world(s), s.mods, ...mods(s).map(m => listing(m.id)?.authored?.name || "")]
+    [s.name, s.host, s.system, world(s), s.mods, ...who(s), ...mods(s).map(m => listing(m.id)?.authored?.name || "")]
       .some(t => String(t || "").toLowerCase().includes(q)));
   if (now.length === 0) return [h("li", { class: "note" }, rows.length === 0 ? "No server is listed right now." : "No server matches that.")];
   return now.map(row);
@@ -405,6 +429,20 @@ function row(s) {
 
 function fact(label, value, small) {
   return h("div", { class: "fact" }, h("dt", {}, label), h("dd", {}, value, small && h("small", {}, small)));
+}
+
+// Who is on it, folded away under the facts. Shown only while somebody is.
+function whoIsOn(s) {
+  const n = Math.max(0, s.players || 0), names = who(s);
+  if (n === 0) return null;
+  const more = Math.max(0, n - names.length);
+  const body = names.length > 0
+    ? h("ul", {}, names.map(name => h("li", {}, name)), more > 0 && h("li", { class: "more" }, `and ${more} more`))
+    : h("p", {}, s.password ? "This server wants a password, so it keeps who is on to itself."
+      : "This server does not say who is on. It may be running an older release.");
+  const fold = h("details", { class: "who", open: state.whoOpen, ontoggle: () => { state.whoOpen = fold.open; } },
+    h("summary", {}, h("span", { class: "dot" }), n === 1 ? "1 player on now" : `${n} players on now`), body);
+  return fold;
 }
 
 function card(m) {
@@ -475,7 +513,8 @@ function serverView(id) {
         fact("Players", seats(s)),
         fact("World", world(s)),
         fact("KSA version", s.ksa || "Any", s.ksa ? "Your game has to match" : null),
-        fact("Password", s.password ? "Needed" : "None", s.password ? "Ask whoever runs it" : null))),
+        fact("Password", s.password ? "Needed" : "None", s.password ? "Ask whoever runs it" : null)),
+      whoIsOn(s)),
 
     h("section", {},
       h("h2", {}, "How to join"),

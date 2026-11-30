@@ -38,6 +38,9 @@ public sealed class Everywhere(Roster roster, Ticker clock)
 
     // What a stranger's directory may say in each field before it is cut: a page shows these as
     // text, and a megabyte of name is still a megabyte.
+    /// <summary>The most names passed on for one server: as many as a server takes.</summary>
+    private const int MostWho = 255;
+
     private const int HostChars = 253, NameChars = 64, SystemChars = 64, ModsChars = 2048, BuildChars = 32;
 
     private readonly SemaphoreSlim _gathering = new(1, 1);
@@ -135,5 +138,6 @@ public sealed class Everywhere(Roster roster, Ticker clock)
         Mods = Wire.Clip(s.Mods, ModsChars),
         // A word that is not the shape of an id is not passed on as one.
         Id = ModLink.IsId(s.Id ?? "") ? s.Id! : "",
+        Who = s.Who is { Length: > 0 } who ? [.. who.Where(n => n is { Length: > 0 }).Take(MostWho).Select(n => Wire.Clip(n, Wire.NameChars))] : null,
     };
 }

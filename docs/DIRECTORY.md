@@ -264,7 +264,8 @@ program that is already on the internet. `/v1/servers` and `/v1/all` both say
 a directory of your own need not, and is on the page all the same.
 
 A row may carry `id`, the server's own `id` setting, so that a link to its mods made from a
-listing is known to a mod manager by the same word as the one a game makes.
+listing is known to a mod manager by the same word as the one a game makes, and `who`, the names
+of the players on it as its `Facts` said them, which a server's page folds out under its count.
 
 There is no conformance suite for a directory of your own. The nearest things are this one's
 `/health`, `tests/RosterTests.cs` for the expiry and reachability rules, and pointing a game at your
@@ -280,13 +281,15 @@ with:
 ```
 Ask     KSMP | version u16 | 29 | probe u8 | zeros, to 1200 bytes in all
 Facts   KSMP | version u16 | 30 | probe u8 | name | system | has a world u8 | mods | players u8 | most u8 | flags u8 | KSA build
+        | id | optional mods | names u8 | name, once for each
 ```
 
 Little-endian; a text is a length byte and UTF-8, and `mods` has a two-byte length. `version` is
 the sender's own protocol version, and the one on a `Facts` is what goes in a row's `protocol`.
 `probe` is 1 and changes only if a field already there moves or changes meaning; a field added
 after the last is not that, and a reader stops at the last one it knows. The lowest bit of `flags` is a
-password being wanted.
+password being wanted. The names are of the players on it, as many as fit in 1,200 bytes, and none
+from a server that wants a password: who is in a world is told to whoever could join it.
 
 A directory lists a server in whatever version it answers. Whether a game can join it is the game's
 to work out, and it does: its own mod asks every row the same question and says which of the two is

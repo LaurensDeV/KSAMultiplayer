@@ -122,8 +122,8 @@ The window lists every server it can find, a row each:
 | **World** | the system its world is in, or that it has none yet |
 | **Latency** | the round trip, measured by the asking |
 
-The same servers are on the web at **<https://ksamp.gg>**, with the mods each one needs
-and a button that has Borea install them.
+The same servers are on the web at **<https://ksamp.gg>**, with the mods each one needs,
+a button that has Borea install them, and who is on each one that wants no password.
 
 Servers with players on them come first, then the ones you could join. **REFRESH** asks again, and
 servers you have connected to before are in the list whether or not a directory carries them, so you
