@@ -371,7 +371,9 @@ stranger sent it.
 - **How each new craft is built**: the definition of every craft made since the world was saved, handed
   to every game in it and to each game that loads that world later; and which craft have gone since.
   A new save drops what it holds and nothing else (`WorldStore.CraftIn` reads the save's `Vehicle`
-  Ids; one it cannot read is taken at its time, as before). Dropping every definition older than a
+  Ids as `universe.xml` unpacks, never holding it: it is 39 MB on `ksamp.gg`, read at every save,
+  and unpacked whole each time it held the server's heap at its limit; one it cannot read is taken
+  at its time, as before). Dropping every definition older than a
   save took the save to hold those craft, and a save is of whichever game made it: on `ksamp.gg`
   every other game's save lacked one player's 359 craft, the server forgot how each was built, and
   nobody who joined after could build them again. A game that loads the world later is handed the

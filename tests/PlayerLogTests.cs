@@ -125,6 +125,8 @@ public class PlayerLogTests
             Assert.StartsWith($"player {a.Id}, playing as Alice, not logged in with Discord", kept);
             Assert.EndsWith("\none at (address)\ntwo\nthree\nfour\n", kept);
             Assert.Single(rig.Server.Said, s => s.StartsWith("keeping Alice's game log of KSAMultiplayer.261125-100000, from line 1"));
+            // On disk only: held in memory as well, every log since the server started was.
+            Assert.Empty(rig.Server.PlayerLogs.Kept);
         }
         finally
         {

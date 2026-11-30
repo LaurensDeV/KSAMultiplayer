@@ -291,6 +291,28 @@ public class WireTests
         Assert.Throws<InvalidDataException>(() => Blob.Unzip(zip));
     }
 
+    [Fact]
+    public void OnlyTheFilesAskedForAreUnpackedAndEveryNameIsChecked()
+    {
+        byte[] zip = Blob.Zip([("meta.toml", [1]), ("universe.xml", [2, 3])]);
+        (string name, byte[] data) = Assert.Single(Blob.Unzip(zip, n => n == "universe.xml"));
+        Assert.Equal("universe.xml", name);
+        Assert.Equal([2, 3], data);
+        Assert.Throws<InvalidDataException>(() => Blob.Unzip(Blob.Zip([("meta.toml", [1]), ("../x", [1])]), n => n == "meta.toml"));
+    }
+
+    [Fact]
+    public void TwoZipsHoldTheSameFilesWhateverTheyWerePackedAt()
+    {
+        byte[] one = Blob.Zip([("universe.xml", [1, 2, 3]), ("meta.toml", [4])]);
+        Thread.Sleep(2100); // a zip stamps a file to two seconds
+        Assert.True(Blob.SameFiles(one, Blob.Zip([("meta.toml", [4]), ("universe.xml", [1, 2, 3])])));
+        Assert.False(Blob.SameFiles(one, Blob.Zip([("universe.xml", [1, 2, 4]), ("meta.toml", [4])])));
+        Assert.False(Blob.SameFiles(one, Blob.Zip([("universe.xml", [1, 2, 3])])));
+        Assert.False(Blob.SameFiles(one, Blob.Zip([("universe.xml", [1, 2, 3]), ("other.toml", [4])])));
+        Assert.False(Blob.SameFiles(one, [1, 2, 3]));
+    }
+
     // A name of any writing is cut to its length without being cut through a character, and is
     // never anything a field or a datagram cannot take.
     [Theory]

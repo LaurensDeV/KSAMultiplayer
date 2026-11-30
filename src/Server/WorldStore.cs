@@ -64,9 +64,8 @@ public sealed class WorldStore(string folder)
     {
         try
         {
-            foreach ((string name, byte[] data) in Blob.Unzip(zip))
+            foreach ((_, byte[] data) in Blob.Unzip(zip, name => name.EndsWith("meta.toml", StringComparison.OrdinalIgnoreCase)))
             {
-                if (!name.EndsWith("meta.toml", StringComparison.OrdinalIgnoreCase)) continue;
                 Match found = Regex.Match(Encoding.UTF8.GetString(data), "systems\\s*=\\s*\\[\\s*\"([^\"]+)\"");
                 if (found.Success) return found.Groups[1].Value;
             }
@@ -90,20 +89,19 @@ public sealed class WorldStore(string folder)
     {
         try
         {
-            List<(string Name, byte[] Data)> files = Blob.Unzip(zip);
-            string root = SaveRoot(files.Select(f => f.Name));
-            string path = root.Length > 0 ? root + "/universe.xml" : "universe.xml";
-            byte[] universe = files.First(f => f.Name == path).Data;
             HashSet<string> held = new(StringComparer.Ordinal);
-            using XmlReader r = XmlReader.Create(new MemoryStream(universe), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
-            // The root's systems, and in each the craft: Universe > System > Vehicle.
-            string under = "";
-            while (r.Read())
+            Blob.ReadFile(zip, names => SaveRoot(names) is { Length: > 0 } root ? root + "/universe.xml" : "universe.xml", universe =>
             {
-                if (r.NodeType != XmlNodeType.Element) continue;
-                if (r.Depth == 1) under = r.LocalName;
-                else if (r.Depth == 2 && under == "System" && r.LocalName == "Vehicle" && r.GetAttribute("Id") is { Length: > 0 } id) held.Add(id);
-            }
+                using XmlReader r = XmlReader.Create(universe, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+                // The root's systems, and in each the craft: Universe > System > Vehicle.
+                string under = "";
+                while (r.Read())
+                {
+                    if (r.NodeType != XmlNodeType.Element) continue;
+                    if (r.Depth == 1) under = r.LocalName;
+                    else if (r.Depth == 2 && under == "System" && r.LocalName == "Vehicle" && r.GetAttribute("Id") is { Length: > 0 } id) held.Add(id);
+                }
+            });
             return held;
         }
         catch (Exception e) when (e is InvalidDataException or IOException or ArgumentException or XmlException or InvalidOperationException)

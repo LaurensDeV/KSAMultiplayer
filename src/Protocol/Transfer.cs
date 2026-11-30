@@ -129,16 +129,34 @@ public sealed record Blob(BlobKind Kind, string Key, byte Owner, double Universe
 
     /// <summary>
     /// Whether two zips hold the same files. Not the same bytes: a zip stamps each file with when
-    /// it was packed, so the stock empty world packed twice a few seconds apart differed.
+    /// it was packed, so the stock empty world packed twice a few seconds apart differed. Compared
+    /// as they unpack, never held whole: a save's universe.xml is tens of megabytes.
     /// </summary>
     public static bool SameFiles(byte[] one, byte[] other)
     {
         try
         {
-            List<(string Name, byte[] Data)> a = Unzip(one), b = Unzip(other);
-            return a.Count == b.Count
-                   && a.OrderBy(f => f.Name, StringComparer.Ordinal).Zip(b.OrderBy(f => f.Name, StringComparer.Ordinal))
-                       .All(p => p.First.Name == p.Second.Name && p.First.Data.AsSpan().SequenceEqual(p.Second.Data));
+            using ZipArchive a = Open(one), b = Open(other);
+            List<ZipArchiveEntry> ours = Files(a), theirs = Files(b);
+            if (ours.Count != theirs.Count) return false;
+            var pairs = ours.OrderBy(f => f.FullName, StringComparer.Ordinal).Zip(theirs.OrderBy(f => f.FullName, StringComparer.Ordinal)).ToArray();
+            // What each zip says of a file settles most differences unpacking nothing; the bytes are
+            // still compared where it agrees, as two files can share a size and a checksum.
+            if (pairs.Any(p => p.First.FullName != p.Second.FullName || p.First.Length != p.Second.Length || p.First.Crc32 != p.Second.Crc32)) return false;
+            byte[] bx = new byte[81920], by = new byte[81920];
+            foreach ((ZipArchiveEntry x, ZipArchiveEntry y) in pairs)
+            {
+                using Stream sx = new AtMost(x.Open(), WorldMostBytes, "a world"), sy = new AtMost(y.Open(), WorldMostBytes, "a world");
+                int nx;
+                do
+                {
+                    nx = sx.ReadAtLeast(bx, bx.Length, throwOnEndOfStream: false);
+                    int ny = sy.ReadAtLeast(by, by.Length, throwOnEndOfStream: false);
+                    if (nx != ny || !bx.AsSpan(0, nx).SequenceEqual(by.AsSpan(0, ny))) return false;
+                }
+                while (nx > 0);
+            }
+            return true;
         }
         catch (InvalidDataException)
         {
@@ -147,36 +165,105 @@ public sealed record Blob(BlobKind Kind, string Key, byte Owner, double Universe
     }
 
     /// <summary>The files a zip holds. A name that would land outside the folder it is unpacked into is refused: the zip comes from another machine.</summary>
-    public static List<(string Name, byte[] Data)> Unzip(byte[] packed)
+    public static List<(string Name, byte[] Data)> Unzip(byte[] packed) => Unzip(packed, _ => true);
+
+    /// <summary>The files of a zip <paramref name="wanted"/> names, every name checked and no other file unpacked.</summary>
+    public static List<(string Name, byte[] Data)> Unzip(byte[] packed, Func<string, bool> wanted)
     {
         List<(string, byte[])> files = [];
-        using ZipArchive zip = new(new MemoryStream(packed), ZipArchiveMode.Read);
-        if (zip.Entries.Count > WorldMostFiles) throw new InvalidDataException($"a world holds {zip.Entries.Count} files, which is more than a save has");
+        using ZipArchive zip = Open(packed);
         long left = WorldMostBytes;
-        foreach (ZipArchiveEntry entry in zip.Entries)
+        foreach (ZipArchiveEntry entry in Files(zip))
         {
-            if (entry.FullName.EndsWith('/')) continue;
-            if (!SafeName(entry.FullName)) throw new InvalidDataException($"a world holds '{entry.FullName}', which is not a name a save has");
+            if (!wanted(entry.FullName)) continue;
             using Stream from = entry.Open();
-            byte[] data = ReadAtMost(from, left, "a world");
+            byte[] data = ReadAtMost(from, left, "a world", entry.Length);
             left -= data.Length;
             files.Add((entry.FullName, data));
         }
         return files;
     }
 
-    // What a stream holds, counted as it is unpacked: what a zip says of its own sizes is not to be believed.
-    private static byte[] ReadAtMost(Stream from, long most, string what)
+    /// <summary>
+    /// One file of a zip, handed to <paramref name="read"/> as it unpacks and never held whole: the
+    /// server reads a save's tens of megabytes of universe.xml at every save, and holding it each
+    /// time kept the heap at its limit.
+    /// </summary>
+    /// <param name="pick">Which of the zip's file names to read; null for none.</param>
+    /// <returns>Whether there was one to read.</returns>
+    public static bool ReadFile(byte[] packed, Func<IReadOnlyList<string>, string?> pick, Action<Stream> read)
     {
-        using MemoryStream into = new();
-        byte[] buffer = new byte[81920];
-        int n;
-        while ((n = from.Read(buffer, 0, buffer.Length)) > 0)
+        using ZipArchive zip = Open(packed);
+        List<ZipArchiveEntry> files = Files(zip);
+        string? name = pick([.. files.Select(f => f.FullName)]);
+        if (files.FirstOrDefault(f => f.FullName == name) is not { } entry) return false;
+        using Stream from = new AtMost(entry.Open(), WorldMostBytes, "a world");
+        read(from);
+        return true;
+    }
+
+    private static ZipArchive Open(byte[] packed)
+    {
+        ZipArchive zip = new(new MemoryStream(packed, writable: false), ZipArchiveMode.Read);
+        int count = zip.Entries.Count;
+        if (count <= WorldMostFiles) return zip;
+        zip.Dispose();
+        throw new InvalidDataException($"a world holds {count} files, which is more than a save has");
+    }
+
+    // A zip's files, every name one a save could have.
+    private static List<ZipArchiveEntry> Files(ZipArchive zip)
+    {
+        List<ZipArchiveEntry> files = [];
+        foreach (ZipArchiveEntry entry in zip.Entries)
         {
-            if (into.Length + n > most) throw new InvalidDataException($"{what} unpacks to more than it may");
-            into.Write(buffer, 0, n);
+            if (entry.FullName.EndsWith('/')) continue;
+            if (!SafeName(entry.FullName)) throw new InvalidDataException($"a world holds '{entry.FullName}', which is not a name a save has");
+            files.Add(entry);
         }
-        return into.ToArray();
+        return files;
+    }
+
+    // What a stream holds, counted as it is unpacked: what a zip says of its own sizes is not to be
+    // believed, but is where the buffer starts, so a file of tens of megabytes is not copied through
+    // every doubling on its way to its own size and then once more out of it.
+    private static byte[] ReadAtMost(Stream from, long most, string what, long claimed = 0)
+    {
+        using MemoryStream into = new((int)Math.Clamp(claimed, 0, Math.Min(most, int.MaxValue)));
+        using (AtMost bounded = new(from, most, what, leaveOpen: true)) bounded.CopyTo(into, 81920);
+        return into.Length == into.Capacity ? into.GetBuffer() : into.ToArray();
+    }
+
+    // A stream read no further than so many bytes: any past them is a lie about its size.
+    private sealed class AtMost(Stream inner, long most, string what, bool leaveOpen = false) : Stream
+    {
+        private long _read;
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            int n = inner.Read(buffer);
+            _read += n;
+            if (_read > most) throw new InvalidDataException($"{what} unpacks to more than it may");
+            return n;
+        }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => _read; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && !leaveOpen) inner.Dispose();
+            base.Dispose(disposing);
+        }
     }
 
     /// <summary>Whether a name is a plain relative path, with nothing in it that climbs out of the folder it is under.</summary>

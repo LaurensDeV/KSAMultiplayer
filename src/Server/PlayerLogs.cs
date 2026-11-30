@@ -38,7 +38,11 @@ public sealed class PlayerLogs(string folder = "")
 
     public string Folder => Path.Combine(folder, "player-logs");
 
-    /// <summary>What was kept since the server started, for the tests: the file's name, and the text as kept.</summary>
+    /// <summary>
+    /// What was kept since the server started, for the tests: the file's name, and the text as kept.
+    /// Only with no folder, where it is all there is of them: with one it is on disk, and held here
+    /// too it only ever grew.
+    /// </summary>
     public List<(string File, string Text)> Kept { get; } = [];
 
     /// <summary>
@@ -52,8 +56,11 @@ public sealed class PlayerLogs(string folder = "")
     {
         string file = FileFor(id, discord, session, utc);
         string clean = Header(name, id, discord, discordName, utc) + LogText.Scrubbed(text);
-        Kept.Add((file, clean));
-        if (folder.Length == 0) return "";
+        if (folder.Length == 0)
+        {
+            Kept.Add((file, clean));
+            return "";
+        }
         try
         {
             string path = PathFor(file, utc);
@@ -110,7 +117,7 @@ public sealed class PlayerLogs(string folder = "")
         }
         bool opened = open.TryAdd(log, o);
         o.Lines = Math.Max(o.Lines, first + lines.Length);
-        Kept.Add((o.File, piece));
+        if (folder.Length == 0) Kept.Add((o.File, piece));
         if (opened && o.Path.Length > 0) Prune(utc);
         return Math.Max(0, lines.Length - skip);
     }

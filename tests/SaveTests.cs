@@ -491,6 +491,35 @@ public class SaveTests
         Assert.Null(WorldStore.CraftIn([1, 2, 3]));
     }
 
+    [Fact]
+    public void TheCraftsOfASaveInsideAFolderAreReadFromIt()
+    {
+        byte[] universe = Blob.Unzip(WorldHolding("Station"))[0].Data;
+        Assert.Equal(["Station"], WorldStore.CraftIn(Blob.Zip([("My Save/universe.xml", universe), ("My Save/meta.toml", "systems = [\"Sol\"]"u8.ToArray())]))!);
+        Assert.Null(WorldStore.CraftIn(Blob.Zip([("meta.toml", "systems = [\"Sol\"]"u8.ToArray())])));
+    }
+
+    /// <summary>
+    /// A save's universe.xml is read as it unpacks, never held whole: on ksamp.gg it is 39 MB, read
+    /// at every save, and unpacking it each time held the server's heap at its limit.
+    /// </summary>
+    [Fact]
+    public void TheCraftsOfAWorldAreReadWithoutHoldingIt()
+    {
+        string filler = new('x', 1000);
+        StringBuilder xml = new("<Universe><System><Id Id=\"SolLite\"/>");
+        for (int i = 0; i < 20_000; i++) xml.Append($"<Vehicle Id=\"Craft{i % 3}\"><Part Note=\"{filler}\"/></Vehicle>");
+        xml.Append("</System></Universe>");
+        byte[] universe = Encoding.UTF8.GetBytes(xml.ToString());
+        byte[] world = Blob.Zip([("universe.xml", universe)]);
+        Assert.Equal(["Craft0", "Craft1", "Craft2"], WorldStore.CraftIn(world)!.Order());
+
+        // The XML reader's own small garbage, never the file: unpacked whole, it was twice its size and more.
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        WorldStore.CraftIn(world);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, universe.Length);
+    }
+
     // On ksamp.gg a player's 359 craft were in no game but his own: every other game's save lacked
     // them, the server forgot how each was built once a save came after it, and nobody who joined
     // could build them again. A definition goes only once a save holds its craft.
