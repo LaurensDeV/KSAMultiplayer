@@ -83,8 +83,10 @@ the whole trace rather than at its end.
    bounded, **through** every transition and not only in the steady state. The bound is the thing to
    argue about; the division by the rate is not.
 3. **The room agrees on the rate.** Every game's `warp.speed` equals the server's within a sample.
-4. **Universe time never goes backwards**, in any game or on the server. `UniverseClock.SetSpeed`'s
-   own comment records a server that rewound coming out of a warp, which is this assertion failing.
+4. **Universe time never goes backwards in any game**, and on the server never to before the game
+   furthest along. `UniverseClock.SetSpeed`'s own comment records a server that rewound coming out
+   of a warp, which is this assertion failing. The server going back to the furthest game when every
+   game is far behind it (`FollowTheRoomBack`) is not: no game is asked to rewind.
 5. **A warp never runs without every loaded player's yes**, and never survives a no.
 6. **Only the owner changes a running warp.** Another player's ask changes nothing.
 7. **A `modspeed` write never reaches the room and a `pickspeed` does.** Five separate `fix(mod)`

@@ -9,6 +9,16 @@ The players' logs are on the server, under `player-logs/<day>/` in the `ksamp-wo
 
 ## Not yet released
 
+- **A warp asked far past what a machine flies stays near it.** A lone player asking 100000x
+  should see the world climb to a few times what their game flies and stop there, and the server's
+  log should never say they are more than a few thousand seconds behind. A fall for this says
+  `the clock is N s ahead of every game keeping it`. Each warp's end now writes `the warp ran N s
+  at Mx of Ax; <name>'s game Px`: that line is the measure of what warp is worth to players, and
+  worth reading across a few days.
+- **A clock left far ahead comes back.** If every game is more than a minute behind, the server's
+  log should say `so the clock goes back to <name>'s` once, and the players' `catching up` should
+  clear within seconds rather than hours.
+
 - **A long stall stays in.** A player whose game stands still for minutes (a giant craft in the
   editor) should come back as themselves: their log `the game stood still for N s`, and no `lost
   connection: nothing from the server` straight after, nor a `<name> 2` in the server's roster.

@@ -2259,8 +2259,32 @@ for, in `docs/LIVE-CHECKS.md`.
   gap makes the case for backing off a third time, and a room that could fly sixty times real
   time ended at one. `errors.md`, 2026-11-10.
   A window nobody is looking at is left out of the floor: Windows throttles it, so what it manages
-  measures Windows and not the machine, and that player is an absent one rather than a slow one. A
-  pause or a world in slow motion asks nothing of anybody and is never held back.
+  measures Windows and not the machine, and that player is an absent one rather than a slow one.
+  Except the asker's: it is their warp and nobody else waits on it, and a lone asker who looked
+  away was a room of nobody, which the governor climbed to 100000x for. A pause or a world in slow
+  motion asks nothing of anybody and is never held back.
+- **A warp never runs far ahead of the games flying it.** Everything above is measured in seconds of
+  the clock's own speed, which shrink the faster it runs: at 462x a game 778 s behind was 1.7 of
+  them, under the 2 that stops a climb, and on `ksamp.gg` on 2026-11-28 and 2026-11-30 a lone
+  player's warp climbed on to 100000x while their game flew a fraction of it, leaving it 49 and 10
+  days behind. So the server measures each game's pace itself, from its lateness one ping to the
+  next: universe-seconds flown a second, whatever the game says of itself. A climb goes no further
+  than two steps past the slowest pace seen among the games keeping the warp, nor on while any of
+  them has been silent past a ping, which is what a stalled game says. And the clock is never
+  further ahead of the game furthest along than that game flies in ten of its own seconds, a stalled
+  one counted as flying nothing: past it the world falls to below that game's pace, unless the game
+  is catching up fast enough to be level within 30 s. When a warp ends the server writes what the
+  clock and each game actually flew under it (`the warp ran 40 s at 57x of 1000x; Alice's game
+  60x`). `--most-warp` caps what may be asked, 100000x by default. Driven over loopback by
+  `tests/WarpSafetyTests.cs`; not yet seen on the live server.
+- **The clock is never far ahead of the whole room either.** Where every game in the world, looking
+  or not, is more than a minute behind the clock and more than catching up closes in six of its own
+  seconds, the clock goes back to the one furthest along. That time was flown by nobody: no craft
+  moved in it and no save holds it, which is why an empty server already holds its clock at the
+  world's. Waited out instead, the 871,836 s of 2026-11-30 took hours at ten times the clock's
+  speed, and every player who joined meanwhile inherited them. A game whose last word is stale is
+  not known to be behind, and the clock is left alone until it speaks. Driven over loopback; not
+  yet seen on the live server.
 - **The clock is never left behind the room.** A game cannot rewind, and one more than three of its
   own seconds past the clock stands still until the clock reaches it. So where every watching game
   is past the clock by more than a nudge closes, the clock goes on to the nearest of them; and

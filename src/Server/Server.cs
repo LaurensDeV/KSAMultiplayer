@@ -60,6 +60,9 @@ public sealed record ServerOptions
     /// <summary>How long everyone has to answer a warp before the ask runs out. Saying nothing is not agreeing.</summary>
     public double WarpAnswerSeconds { get; init; } = 30.0;
 
+    /// <summary>The fastest warp a player may ask for; a faster ask is taken as this.</summary>
+    public double MostWarp { get; init; } = 100_000.0;
+
     /// <summary>
     /// How long a craft stays its owner's while they are neither in it nor looking at it. Sticky
     /// ownership is what stops two games pulling one hull in two directions; sticky for ever meant
@@ -239,6 +242,17 @@ public sealed class GameServer : IDisposable
 
         /// <summary>The speed this player's game is managing, a multiple of real time; zero until it says.</summary>
         public double Can { get; set; }
+
+        /// <summary>
+        /// The speed its world was seen to run at between its last two words, as the server measures
+        /// it rather than as the game says: universe-seconds it flew a second. Zero until two words
+        /// close enough together have come.
+        /// </summary>
+        public double Pace { get; set; }
+
+        /// <summary>What it flew under the running warp and over how long, s, for the line said when the warp ends.</summary>
+        public double WarpFlown { get; set; }
+        public double WarpOver { get; set; }
 
         /// <summary>Whether their window has their attention; an unfocused one is throttled and is not asked to keep up.</summary>
         public bool Here { get; set; } = true;
@@ -504,7 +518,6 @@ public sealed class GameServer : IDisposable
     private const double WarpQuietSeconds = 5.0;
 
     // Higher than any world can actually run, but a number rather than whatever a game sends.
-    private const double MostWarp = 100_000.0;
 
     // Told again this often while a warp is asked for or running, since a datagram can be lost.
     private const double WarpEverySeconds = 1.0;
@@ -988,6 +1001,7 @@ public sealed class GameServer : IDisposable
         }
         Govern(now);
         FollowTheRoom(now);
+        FollowTheRoomBack(now);
         Lapse(now);
         SayGoneAgain(now);
         SayRenameAgain(now);
@@ -1108,7 +1122,14 @@ public sealed class GameServer : IDisposable
                 // Between two words close enough together to be about the same stretch of flying:
                 // a first word, or one after a silence, says where a game is and nothing of which
                 // way it is going. Nor does any word while the clock stands still.
-                player.Slip = player.LateAt > 0.0 && apart is > SlipOverAtLeast and < SlipOverAtMost && ran > 1e-6 ? (late - player.Late) / ran : 0.0;
+                bool along = player.LateAt > 0.0 && apart is > SlipOverAtLeast and < SlipOverAtMost;
+                player.Slip = along && ran > 1e-6 ? (late - player.Late) / ran : 0.0;
+                if (along)
+                {
+                    double flown = Math.Max(0.0, ran - (late - player.Late));
+                    player.Pace = flown / apart;
+                    if (_warpPhase == Wire.WarpPhase.Running) (player.WarpFlown, player.WarpOver) = (player.WarpFlown + flown, player.WarpOver + apart);
+                }
                 (player.Late, player.LateAt, player.LateUniverse) = (late, heard, universe);
                 if (player.Loaded) SayBehind(player, late, heard);
                 player.Can = float.IsFinite(ping.Can) && ping.Can > 0f ? ping.Can : 0.0;
@@ -2166,7 +2187,7 @@ public sealed class GameServer : IDisposable
     private void OnWarpAsk(Player p, float speed)
     {
         double now = _clock();
-        speed = float.IsFinite(speed) ? (float)Math.Clamp(speed, 0.0, MostWarp) : 1f;
+        speed = float.IsFinite(speed) ? (float)Math.Clamp(speed, 0.0, Options.MostWarp) : 1f;
         bool normal = Math.Abs(speed - 1f) < 0.001f;
 
         if (_warpPhase == Wire.WarpPhase.Running)
@@ -2264,6 +2285,8 @@ public sealed class GameServer : IDisposable
         if (_warpPhase != Wire.WarpPhase.Asking) return;
         if (_players.Values.Any(q => q.Loaded && !_warpVotes.ContainsKey(q.Id))) return;
         _warpPhase = Wire.WarpPhase.Running;
+        foreach (Player q in _players.Values) (q.WarpFlown, q.WarpOver) = (0.0, 0.0);
+        (_warpRanFrom, _warpRanSince) = (UniverseClock.Now(now), now);
         float agreed = _warpSpeed, from = (float)Reached(UniverseClock.Speed, agreed);
         RunWarp(from, now);
         // A whole look away, or the first step of the climb is taken on the tick this one is.
@@ -2348,6 +2371,49 @@ public sealed class GameServer : IDisposable
             : $"every game is {by:F0} s past the clock, so the clock keeps up");
     }
 
+    /// <summary>
+    /// The clock is never far ahead of the whole room: where every game in the world is further
+    /// behind it than catching up closes in a few seconds, it goes back to the one furthest along.
+    ///
+    /// <para>Time the clock has run past every game is time nobody flew. Nothing happened in it:
+    /// no craft moved, no save holds it, and every craft state and save the server has is from a
+    /// game at or before the one furthest along. So it is taken back rather than flown, which is
+    /// what an empty server does already (<see cref="HoldTimeAtTheWorld"/>). Flown instead, it was
+    /// hours: a warp that ran away on 2026-11-30 left the clock 871,836 s past the only game in the
+    /// world, which caught up at ten times the clock's speed, and everyone who joined after inherited
+    /// the gap.</para>
+    ///
+    /// <para>Every game counts here, looking or not, since one that is not is still at a time of its
+    /// own and may be the one furthest along. One whose word is stale is not known to be behind, so
+    /// the clock is left alone until it speaks.</para>
+    /// </summary>
+    private void FollowTheRoomBack(double now)
+    {
+        if (!UniverseClock.Running || now < _followBackNext) return;
+        _followBackNext = now + FollowEverySeconds;
+        double rate = Math.Max(UniverseClock.Rate, 1.0);
+        (double least, Player? who) = (double.PositiveInfinity, null);
+        foreach (Player p in _players.Values)
+        {
+            if (!p.Loaded) continue;
+            if (p.LateAt <= 0.0 || now - p.LateAt > StaleAfterSeconds || !double.IsFinite(p.Late)) return;
+            if (p.Late < least) (least, who) = (p.Late, p);
+        }
+        if (who is null || least < RollBackAboveSeconds || least / rate < RollBackAboveSeconds / ClockFollow.MostCatchUp) return;
+        double to = UniverseClock.Now(now) - least;
+        if (!ClockFollow.SaneUniverse(to)) return;
+        UniverseClock.Set(to, now);
+        _clockNext = 0.0;
+        // A save asked for at a time nobody reached is not one any game can be fresh against.
+        _snapshotAskedAt = Math.Min(_snapshotAskedAt, to);
+        foreach (Player p in _players.Values)
+        {
+            (p.Late, p.LateUniverse) = (p.Late - least, p.LateUniverse - least);
+            p.Unheard.Add((now, -least));
+        }
+        Log($"every game is at least {least:F0} s behind the clock, which nobody flew, so the clock goes back to {who.Name}'s");
+    }
+
     /// <summary>Notes a fall in the clock's own speed, which is what leaves games past it: each ran at the old speed until it heard.</summary>
     private void Fell(double from, double to, double now)
     {
@@ -2360,6 +2426,7 @@ public sealed class GameServer : IDisposable
     {
         if (_warpPhase == Wire.WarpPhase.None) return;
         SayRise(now);
+        if (_warpPhase == Wire.WarpPhase.Running) SayFlown(now);
         (_warpPhase, _warpSpeed, _warpWanted, _warpQuietSince, _warpNext) = (Wire.WarpPhase.None, 1f, 1f, now, 0.0);
         (_warpCeiling, _warpCeilingWho) = (double.PositiveInfinity, 0);
         _warpVotes.Clear();
@@ -2494,11 +2561,28 @@ public sealed class GameServer : IDisposable
     // and how many seconds of the speed lost such a lead may be.
     private const double FollowAFallSeconds = 6.0, FollowLeadSeconds = 2.0;
 
+    // How far behind every game must be, universe-seconds, for the clock to go back to them rather
+    // than wait: past what a game closes at its fastest catching up in a few of its own seconds,
+    // so the ordinary wake of a warp's end is caught up as it always was.
+    private const double RollBackAboveSeconds = 60.0;
+    private double _followBackNext;
+
     // How long past a round trip a game is given to have taken the clock's word up, which is a
     // frame of its own, and the longest round trip a game's own word for it is believed.
     private const double HeardWithinSeconds = 0.05, MostRoundTripSeconds = 2.0;
 
     private const double GovernEverySeconds = 1.0, GovernFall = 0.8, GovernStep = 1.5, GovernBackOff = 0.6;
+
+    // How many of its own seconds of flying the clock may be ahead of the game furthest along
+    // during a warp, and how soon a game catching up must be level to be let catch up instead.
+    private const double LeadSeconds = 10.0, LeadRepaySeconds = 30.0;
+
+    // How long after a game's last word on its lateness it is taken to have stopped: a ping is a
+    // second apart, and a frame loop that has stopped sends none.
+    private const double StaleAfterSeconds = 1.5;
+
+    // Where the clock was, and when, as the running warp began.
+    private double _warpRanFrom, _warpRanSince;
 
     // How long a ceiling the governor found outlasts its asker asking again, s, and how often a long climb is said.
     private const double CeilingKeptSeconds = 30.0, RiseSaidEverySeconds = 30.0;
@@ -2525,6 +2609,64 @@ public sealed class GameServer : IDisposable
     // it means the same at every speed.
     private const double GovernLateSeconds = 4.0;
 
+    /// <summary>
+    /// Whether a game is one a warp is flown at the pace of: one whose player is looking, and the
+    /// asker's own whether they are looking or not.
+    ///
+    /// <para>An unfocused window is throttled by Windows, so what it manages measures nothing but
+    /// Windows, and somebody else's is caught up afterwards rather than held to. The asker's is
+    /// different: it is their warp, nobody else's game waits on it, and a lone asker who looks
+    /// away was a room of nobody, which the governor climbed straight to 100000x for. On
+    /// ksamp.gg on 2026-11-28 and 2026-11-30 that left a lone player's game 49 and 10 days
+    /// behind the clock.</para>
+    /// </summary>
+    private bool Pacing(Player p) => p.Loaded && (p.Here || (_warpPhase != Wire.WarpPhase.None && p.Id == _warpWho));
+
+    /// <summary>
+    /// How far behind the clock a game is now, universe-seconds: what it last said, and, once it
+    /// has been silent past a ping, all the clock has run since, since a game whose frame loop has
+    /// stopped flies nothing. Its keepalive speaks for it meanwhile, and says nothing of its time.
+    /// </summary>
+    private double BehindNow(Player p, double now) =>
+        now - p.LateAt > StaleAfterSeconds ? p.Late + Math.Max(0.0, UniverseClock.Now(now) - p.LateUniverse) : p.Late;
+
+    /// <summary>The game keeping the warp's pace that is furthest along, and how far behind the clock it is.</summary>
+    private (double Behind, Player? Who) Leader(double now)
+    {
+        (double least, Player? who) = (double.PositiveInfinity, null);
+        foreach (Player p in _players.Values)
+        {
+            if (!Pacing(p) || p.LateAt <= 0.0) continue;
+            double behind = BehindNow(p, now);
+            if (behind < least) (least, who) = (behind, p);
+        }
+        return (least, who);
+    }
+
+    /// <summary>
+    /// How far the clock may run ahead of the game furthest along, universe-seconds: what that
+    /// game flies in <see cref="LeadSeconds"/> at the pace it has been seen at. In its own seconds,
+    /// as every other measure here is, but of the pace it actually flies rather than the clock's:
+    /// a clock that has run away is far faster than the game, and lateness counted in the clock's
+    /// seconds shrinks the faster it runs. At 462x a game 778 s behind was 1.7 of those, under
+    /// the 2 that stops a climb, and the climb went on to 100000x.
+    /// </summary>
+    private static double LeadAllowed(Player p) => LeadSeconds * Math.Max(p.Pace, 1.0);
+
+    /// <summary>The most the warp may climb to on what the games keeping it have been seen to fly, or infinity while none has been seen.</summary>
+    private double Proven()
+    {
+        double most = double.PositiveInfinity;
+        foreach (Player p in _players.Values)
+        {
+            if (Pacing(p) && p.Pace > 0.0) most = Math.Min(most, p.Pace * GovernStep * GovernStep);
+        }
+        return most;
+    }
+
+    /// <summary>Whether every game keeping the warp's pace has said where it is lately enough to climb on.</summary>
+    private bool Heard(double now) => _players.Values.All(p => !Pacing(p) || now - p.LateAt <= StaleAfterSeconds);
+
     /// <summary>The fastest the room can fly, and whose machine says so: the slowest among those whose players are looking.</summary>
     private (double Can, byte Who) Room()
     {
@@ -2535,7 +2677,7 @@ public sealed class GameServer : IDisposable
             // Windows. That player falls behind and is caught up afterwards rather than held to.
             // Nothing said yet is not a slow machine: a game that has not measured itself holds
             // nobody back, and will say so within a couple of seconds of playing.
-            if (p.Loaded && p.Here && p.Can > 0.0 && p.Can < can) (can, who) = (p.Can, p.Id);
+            if (Pacing(p) && p.Can > 0.0 && p.Can < can) (can, who) = (p.Can, p.Id);
         }
         return (double.IsFinite(can) ? Math.Max(1.0, can) : double.PositiveInfinity, who);
     }
@@ -2547,7 +2689,7 @@ public sealed class GameServer : IDisposable
         (double worst, byte who) = (0.0, (byte)0);
         foreach (Player p in _players.Values)
         {
-            if (p.Loaded && p.Here && p.Late / rate > worst) (worst, who) = (p.Late / rate, p.Id);
+            if (Pacing(p) && p.Late / rate > worst) (worst, who) = (p.Late / rate, p.Id);
         }
         return (worst, who);
     }
@@ -2564,7 +2706,7 @@ public sealed class GameServer : IDisposable
         bool anyone = false;
         foreach (Player p in _players.Values)
         {
-            if (!p.Loaded || !p.Here) continue;
+            if (!Pacing(p)) continue;
             if (!(p.Can > 0.0)) return false;
             anyone = true;
         }
@@ -2592,7 +2734,7 @@ public sealed class GameServer : IDisposable
         double rate = Math.Max(UniverseClock.Rate, 1.0);
         foreach (Player p in _players.Values)
         {
-            if (p.Loaded && p.Here && p.Late > GovernBehindSeconds * rate && p.Slip > GovernSlipping) return true;
+            if (Pacing(p) && p.Late > GovernBehindSeconds * rate && p.Slip > GovernSlipping) return true;
         }
         return false;
     }
@@ -2614,6 +2756,7 @@ public sealed class GameServer : IDisposable
 
         (double room, byte roomWho) = Room();
         (double late, byte lateWho) = Losing();
+        (double lead, Player? leader) = Leader(now);
         double at = _warpSpeed, next = at;
         byte limits = 0;
 
@@ -2635,8 +2778,19 @@ public sealed class GameServer : IDisposable
         bool closing = _players.TryGetValue(lateWho, out Player? behind) && behind.Slip < 0.0 && late / -behind.Slip < GovernRepaySeconds;
 
         string why = "";
+        // Further ahead than the game furthest along flies in a few seconds of its own: nothing
+        // else here is measured in universe-seconds, and so nothing else bounds them. Not while it
+        // is closing the gap quickly, which is a game catching up after a hitch or a join.
+        bool leading = leader is not null && lead > LeadAllowed(leader);
+        bool repaying = leading && leader!.Pace > at * 1.05 && lead / (leader.Pace - at) < LeadRepaySeconds;
+        if (leading && !repaying)
+        {
+            double to = leader!.Pace > 0.0 ? Math.Min(at * GovernBackOff, leader.Pace * GovernFall) : at * GovernBackOff;
+            (next, limits, why) = (Math.Max(1.0, to), leader.Id,
+                $"the clock is {lead:F0} s ahead of every game keeping it, and {Named(leader.Id)}'s, the nearest, flies {leader.Pace:0.#}x");
+        }
         // Named, because the game holding the room back is the one whose log says why.
-        if (double.IsFinite(room) && room < at * GovernFall) (next, limits, why) = (Math.Max(1.0, room), roomWho, $"the room can fly {room:0.##}x, {Named(roomWho)}'s game no faster");
+        else if (double.IsFinite(room) && room < at * GovernFall) (next, limits, why) = (Math.Max(1.0, room), roomWho, $"the room can fly {room:0.##}x, {Named(roomWho)}'s game no faster");
         // Nobody has hit a ceiling, but somebody is losing ground all the same: back off and watch.
         else if (late > GovernLateSeconds && !closing) (next, limits, why) = (Math.Max(1.0, at * GovernBackOff), lateWho, $"{Named(lateWho)} is {late:0.#} s behind");
         // Room to try: a machine's limit is only found by asking it for a little more, and never
@@ -2644,9 +2798,12 @@ public sealed class GameServer : IDisposable
         // which the server sees a second or two before the game has measured it. And never down:
         // a machine saying it flies a little less than this is no ceiling, and reading it as one
         // held a warp to four fifths of where it stood for good.
-        else if (at < _warpWanted && late < GovernLateSeconds * 0.5 && !Slipping())
+        // Nor on a game's silence, which is what a stalled one says; nor past what the games
+        // keeping the warp have been seen to fly, since what a game says of itself is late and
+        // a comfortable one says nothing.
+        else if (at < _warpWanted && late < GovernLateSeconds * 0.5 && !Slipping() && !leading && Heard(now))
         {
-            next = Math.Max(at, Math.Min(Math.Min(_warpWanted, at * GovernStep), Math.Min(room, _warpCeiling)));
+            next = Math.Max(at, Math.Min(Math.Min(_warpWanted, at * GovernStep), Math.Min(Math.Min(room, _warpCeiling), Proven())));
         }
         if (Math.Abs(next - at) < 0.01)
         {
@@ -2669,6 +2826,21 @@ public sealed class GameServer : IDisposable
         // quarter of the server's log on a day of warps.
         if (double.IsNaN(_risingFrom)) (_risingFrom, _riseSaidAt) = (at, now);
         if (next >= _warpWanted - 0.01 || now - _riseSaidAt >= RiseSaidEverySeconds) SayRise(now, next);
+    }
+
+    /// <summary>
+    /// What the clock and each game flew under the warp that is ending, as multiples of real time,
+    /// from the server's own measure: what a warp is actually worth, and whose machine it was
+    /// worth that on.
+    /// </summary>
+    private void SayFlown(double now)
+    {
+        double over = now - _warpRanSince;
+        if (over < 1.0 || !UniverseClock.Known) return;
+        string games = string.Join(", ", _players.Values.Where(q => q.WarpOver >= 1.0).OrderBy(q => q.Id)
+            .Select(q => $"{q.Name}'s game {q.WarpFlown / q.WarpOver:0.#}x"));
+        Log($"the warp ran {over:F0} s at {(UniverseClock.Now(now) - _warpRanFrom) / over:0.#}x of {_warpWanted:0.##}x"
+            + (games.Length > 0 ? $"; {games}" : ""));
     }
 
     private void SayRise(double now, double? to = null)

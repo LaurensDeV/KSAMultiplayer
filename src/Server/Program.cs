@@ -27,6 +27,7 @@ const string Usage = """
                              handed one over)
       --snapshot-every <s>   seconds between fresh saves of the world (default 300)
       --warp-answer <s>      seconds everyone has to answer a warp (default 30)
+      --most-warp <x>        the fastest warp a player may ask for (default 100000)
       --keep-time            let universe time run with nobody playing
       --life-support <bool>  whether kittens need food, water and air, for every player
                              (default true)
