@@ -559,6 +559,12 @@ public sealed class Client : IDisposable
         if (Joined) Send(new Wire.WarpVote(yes));
     }
 
+    /// <summary>Says KSA would have dropped this game out of warp, and why: the server stops the room's warp or not.</summary>
+    public void SayWarpStop(Wire.WarpStopFor kind, string why)
+    {
+        if (Joined) Send(new Wire.WarpStop(kind, Wire.Clip(why, Wire.ChatChars)));
+    }
+
     public void SayChat(string text)
     {
         string t = Wire.Clip(text, Wire.ChatChars);

@@ -357,6 +357,16 @@ internal static class Hooks
                   "the navball's markers show this player's own craft while they watch another player's");
             Patch(AccessTools.Method(typeof(KittenEva), nameof(KittenEva.BoardVehicle), [typeof(Vehicle), typeof(EVADoor)]), nameof(BeforeBoard),
                   "a kitten can climb into another player's craft");
+            // KSA dropping out of warp for a craft low on power or a crew low on what it lives on, which
+            // the held speed undoes a frame later: put to the server, whose settings stop the room's
+            // warp for it or not. Each alert's own method, since the speed write that follows says why.
+            foreach ((string method, string before) in (ReadOnlySpan<(string, string)>)[
+                ("UpdateControl", nameof(BeforePowerAlert)), ("UpdateProbePowerWarning", nameof(BeforePowerAlert)),
+                ("RaiseLifeSupportAlert", nameof(BeforeLifeAlert)), ("CreditCondition", nameof(BeforeLifeAlert))])
+            {
+                Patch(AccessTools.Method(typeof(Vehicle), method), before, "a craft low on power or supplies goes on warping in a shared world");
+                PatchFinally(AccessTools.Method(typeof(Vehicle), method), nameof(AfterAlert), "a craft low on power or supplies goes on warping in a shared world");
+            }
             // TEMPORARY: KSA boarding workaround -- remove these three patches when KSA is fixed (see the banner above BeforeAddCrew).
             Patch(AccessTools.Method(typeof(KittenEva), nameof(KittenEva.BoardVehicle), [typeof(Vehicle), typeof(EVADoor)]), nameof(BeforeBoardRememberSeat),
                   "a kitten boarding a station's second capsule of a kind is seated in the first");
@@ -1078,12 +1088,60 @@ internal static class Hooks
     private static void BeforeSpeed(ref double simulationSpeed, ref bool alert)
     {
         if (Held() is not { } held) return;
+        if (_alerting.Count > 0 && simulationSpeed == 1.0)
+        {
+            (Wire.WarpStopFor kind, Vehicle craft) = _alerting.Peek();
+            try
+            {
+                Sync.KsaStopsWarp(kind, craft, NewestWarning());
+            }
+            catch (Exception e)
+            {
+                Complain("telling the server KSA would stop the warp", e);
+            }
+        }
         if (Math.Abs(held - simulationSpeed) > 1e-9)
         {
             if (PlayersOwnWord()) Wanted(simulationSpeed);
             alert = false;
         }
         simulationSpeed = held;
+    }
+
+    // The alert being raised, innermost last: KSA's control check raises the probe power warning
+    // from inside itself.
+    private static readonly Stack<(Wire.WarpStopFor For, Vehicle Craft)> _alerting = new();
+
+    private static void BeforePowerAlert(Vehicle __instance) => _alerting.Push((Wire.WarpStopFor.Power, __instance));
+
+    private static void BeforeLifeAlert(Vehicle __instance) => _alerting.Push((Wire.WarpStopFor.LifeSupport, __instance));
+
+    private static Exception? AfterAlert(Exception? __exception)
+    {
+        if (_alerting.Count > 0) _alerting.Pop();
+        return __exception;
+    }
+
+    private static readonly FieldInfo? AlertsShown = AccessTools.Field(typeof(TimedAlert), "All");
+    private static readonly FieldInfo? AlertText = AccessTools.Field(typeof(TimedAlert), "_displayName");
+    private static readonly FieldInfo? AlertExpires = AccessTools.Field(typeof(TimedAlert), "_expirePlayerTime");
+
+    /// <summary>
+    /// The words of the warning KSA has just put up, which each of its alerts does a line before it
+    /// stops the warp: the one shown longest from now, if it went up this moment. Read from KSA's
+    /// list, since a prefix on <c>TimedAlert.CreateWarning</c> never runs: it is one line, and the JIT
+    /// writes it into each caller. Nothing when KSA's list is not where it was.
+    /// </summary>
+    private static string NewestWarning()
+    {
+        if (AlertsShown?.GetValue(null) is not System.Collections.IList shown || AlertText is null || AlertExpires is null) return "";
+        (string text, double expires) = ("", double.NegativeInfinity);
+        foreach (object? a in shown)
+        {
+            if (a is not null && AlertExpires.GetValue(a) is double e && e > expires && AlertText.GetValue(a) is string s) (text, expires) = (s, e);
+        }
+        // Every alert that stops a warp is shown for ten seconds.
+        return expires > Program.GetPlayerTime() + 9.0 ? text : "";
     }
 
     private static void BeforeNamedSpeed(ref SimSpeed speed)

@@ -435,6 +435,7 @@ if (!Console.IsInputRedirected || Environment.GetEnvironmentVariable("KSAMP_STDI
     ("unprotect <craft>", "take a craft off the protected list"),
     ("protected", "list the protected craft"),
     ("rename <craft> -> <new>", "give a craft another name in every game; players rename their own with /rename <new>"),
+    ("warpstops [power|life on|off]", "what stops a warp for everyone: a probe low on power (off by default), a crew low on air, water or food (on); without words, says which are on"),
     ("reload", "reload the world for everyone, which also resets universe time (alias: reset)"),
     ("save [name]", "save the world now; with a name, keep it as a named save"),
     ("saves", "list the named saves"),
@@ -574,6 +575,9 @@ void Run(string line, GameServer.Player? who, Action<string> Answer)
             break;
         case "rename":
             Answer(server.Rename(rest, who));
+            break;
+        case "warpstops":
+            WarpStops(rest, Answer);
             break;
         case "protected":
             if (server.Protected.Names.Count == 0) Answer("no craft are protected; protect <craft> adds one");
@@ -746,6 +750,36 @@ void Reapply((Settings.Setting Setting, string Value)? change)
     server.Reconfigure(nextOptions);
     announcer.Reconfigure(nextOptions);
     foreach ((string key, (string Value, string From) v) in next) if (Settings.Find(key)!.Live) started[key] = v;
+}
+
+// The two warp stops, by a trusted player as well as the console: written to the settings file as
+// set would, so they outlast a restart, and put to the running server at once.
+void WarpStops(string rest, Action<string> Answer)
+{
+    string[] words = rest.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    string Said(bool on) => on ? "on" : "off";
+    if (words.Length == 0)
+    {
+        Answer($"a warp stops for everyone for: low power {Said(server.Options.WarpStopsPower)}, low air, water or food {Said(server.Options.WarpStopsLifeSupport)}; warpstops power|life on|off changes one");
+        return;
+    }
+    string? key = words[0].ToLowerInvariant() switch
+    {
+        "power" => "warp-stops-power",
+        "life" or "lifesupport" or "life-support" or "food" or "water" or "air" => "warp-stops-life-support",
+        _ => null,
+    };
+    bool? on = words.Length == 2 ? words[1].ToLowerInvariant() switch { "on" or "true" or "yes" => true, "off" or "false" or "no" => false, _ => null } : null;
+    if (key is null || on is null)
+    {
+        Answer("warpstops power on|off, or warpstops life on|off");
+        return;
+    }
+    Reapply((Settings.Find(key)!, on.Value ? "true" : "false"));
+    bool now = key == "warp-stops-power" ? server.Options.WarpStopsPower : server.Options.WarpStopsLifeSupport;
+    Answer(now == on.Value
+        ? $"a warp {(on.Value ? "now stops" : "no longer stops")} for everyone when a {(key == "warp-stops-power" ? "probe runs low on power" : "crew runs low on air, water or food")}"
+        : $"not changed: the server's environment or command line sets {key}, which the settings file cannot override");
 }
 
 void Set(string rest)

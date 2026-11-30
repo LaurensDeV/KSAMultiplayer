@@ -2126,6 +2126,29 @@ internal static class Sync
         }
     }
 
+    // When this game last told the server KSA would stop the warp: one alert is one word, and KSA
+    // raises several in a frame for a crew short of more than one thing.
+    private static double _warpStopSaidAt = double.NegativeInfinity;
+    private const double WarpStopSaidEverySeconds = 5.0;
+
+    /// <summary>
+    /// KSA has stopped this game's warp for a craft low on power or a crew low on supplies, and the
+    /// held speed is about to undo it. A craft this game flies the world of, not another player's
+    /// copy, whose life support is only a reflection of theirs; and only during a warp, since a
+    /// stop at normal speed stops nothing.
+    /// </summary>
+    public static void KsaStopsWarp(Wire.WarpStopFor kind, Vehicle craft, string why)
+    {
+        if (_client is not { Joined: true } c || Now != Stage.Playing || IsPuppet(craft)) return;
+        if (c.Warp is not { Phase: Wire.WarpPhase.Running } w || w.Speed <= 1f) return;
+        double now = Wall();
+        if (now - _warpStopSaidAt < WarpStopSaidEverySeconds) return;
+        _warpStopSaidAt = now;
+        string said = why.Trim().Length > 0 ? why.Trim() : kind == Wire.WarpStopFor.Power ? $"{craft.Id} is low on power" : $"{craft.Id}'s crew is low on supplies";
+        c.SayWarpStop(kind, said);
+        Log.Info($"KSA would stop the warp ({said}): told the server, whose settings say whether it stops for everyone");
+    }
+
     /// <summary>Whether the server has this craft down as one not to clear, which is also one not to abandon or delete.</summary>
     public static bool IsProtected(Vehicle v) => _client is { Joined: true } c && c.Protected.Contains(KeyOf(v));
 

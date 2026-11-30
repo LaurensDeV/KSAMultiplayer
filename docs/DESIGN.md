@@ -2277,6 +2277,22 @@ for, in `docs/LIVE-CHECKS.md`.
   clock and each game actually flew under it (`the warp ran 40 s at 57x of 1000x; Alice's game
   60x`). `--most-warp` caps what may be asked, 100000x by default. Driven over loopback by
   `tests/WarpSafetyTests.cs`; not yet seen on the live server.
+- **A warp stops for everyone where KSA would have stopped one game's.** KSA drops out of warp alone
+  when a probe runs low on power or loses control without it, and when a crew runs low on air, water
+  or food or a kitten is impaired for want of one. In a shared world the game's speed is the
+  server's, so KSA's stop was undone a frame later and the warp ran on through the alert. Now the
+  game tells the server (`Wire.WarpStop`, protocol 43), for a craft it flies the world of or nobody
+  does, never for another player's copy, and the server ends the running warp for everybody where
+  its settings say: `warp-stops-life-support` on and `warp-stops-power` off by default, as the
+  players who asked for it on 2026-11-30 chose, since one player's probe running down would
+  otherwise stop every warp. Trusted players change them with `warpstops`, which writes the settings
+  file as `set` does. A near-lethal radiation dose, which KSA also stops for, is not put to the
+  server. The alert's words are read from KSA's list of shown alerts: a prefix on
+  `TimedAlert.CreateWarning` attached without a word and never ran, since the JIT writes that one
+  line into each caller. Seen in two games on one machine on 2026-11-30: a 1000x warp stopped for
+  both at `Hunter's suit: CO₂ Scrubber runs out in 60 min.`, an EVA kitten nobody flew, reported by
+  both games; with `warpstops life off` the next alert ran on and was only logged; a player who is
+  not trusted was refused. The power stop is not yet seen in a game.
 - **The clock is never far ahead of the whole room either.** Where every game in the world, looking
   or not, is more than a minute behind the clock and more than catching up closes in six of its own
   seconds, the clock goes back to the one furthest along. That time was flown by nobody: no craft

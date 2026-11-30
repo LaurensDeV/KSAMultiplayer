@@ -64,6 +64,15 @@ public sealed record ServerOptions
     public double MostWarp { get; init; } = 100_000.0;
 
     /// <summary>
+    /// Whether a warp stops for everyone where KSA would have dropped one game out of it for a craft
+    /// running low on power, and for one whose crew runs low on air, water or food. One world has one
+    /// time, so these are the server's and not each player's: a warp one game stops and another does
+    /// not is two times.
+    /// </summary>
+    public bool WarpStopsPower { get; init; }
+    public bool WarpStopsLifeSupport { get; init; } = true;
+
+    /// <summary>
     /// How long a craft stays its owner's while they are neither in it nor looking at it. Sticky
     /// ownership is what stops two games pulling one hull in two directions; sticky for ever meant
     /// the first player to touch a thing held it until they left, and a second could fly nothing.
@@ -1259,6 +1268,9 @@ public sealed class GameServer : IDisposable
             case Wire.WarpAsk ask when player.Loaded:
                 OnWarpAsk(player, ask.Speed);
                 return;
+            case Wire.WarpStop stop when player.Loaded:
+                OnWarpStop(player, stop);
+                return;
             case Wire.WarpVote vote when player.Loaded:
                 OnWarpVote(player, vote.Yes);
                 return;
@@ -2245,6 +2257,31 @@ public sealed class GameServer : IDisposable
         Log($"{p.Name} asks to run the world at {speed:0.##}x");
         Broadcast(WarpState(), q => q.Loaded);
         Counted(now);
+    }
+
+    /// <summary>
+    /// KSA would have dropped a game out of warp for a craft of its own: low on power, or its crew low
+    /// on what it lives on. KSA does that alone, in a world that is one game's; here the game's own
+    /// speed is the server's, so its stop is undone a frame later and the warp runs on through the
+    /// alert unless the server stops it for everyone. Which kinds it stops for are its settings.
+    /// </summary>
+    private void OnWarpStop(Player p, Wire.WarpStop stop)
+    {
+        // A pause or a world in slow motion is nothing to drop out of.
+        if (_warpPhase != Wire.WarpPhase.Running || _warpWanted <= 1.0) return;
+        bool stops = stop.For switch
+        {
+            Wire.WarpStopFor.Power => Options.WarpStopsPower,
+            Wire.WarpStopFor.LifeSupport => Options.WarpStopsLifeSupport,
+            _ => false,
+        };
+        string why = Wire.Clip(stop.Why, Wire.ChatChars).Trim();
+        if (!stops)
+        {
+            Log($"{p.Name}'s game would stop the warp ({why}), which this server does not stop for");
+            return;
+        }
+        EndWarp(_clock(), $"the warp stopped for {p.Name}: {why}");
     }
 
     // Under this a warp is not worth everybody's answer: 1.01x and 1.02x were put to the room.

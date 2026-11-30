@@ -90,7 +90,9 @@ Once you're in:
   not flying* agrees while you're in the vehicle editor or not flying a craft, and to any pause or
   slow-down; *Always* agrees to everything. *Ask me* is the default. The world is never warped past what the slowest machine in it is managing, and slows to
   that machine rather than leaving it behind. After joining, your game may run fast for a few
-  seconds to catch up.
+  seconds to catch up. A warp stops for everyone when somebody's crew runs low on air, water or
+  food, as KSA stops one in a game of your own; a server can stop it for a probe low on power as
+  well, which is off unless a trusted player turns it on with `warpstops power on`.
 - **Chat** from the window. Scroll up to read back; a new line brings the chat down to it, and so
   does opening a line to type.
 - **The kitten roster's Memorial** says whose game each kitten died in, after the cause: `Abandoned
@@ -301,6 +303,8 @@ like `quit`.
 | `--clear-pads` | `KSAMP_CLEAR_PADS` | `true` | clear away debris left on a launchpad for five minutes, and a craft only when its site is full |
 | `--warp-answer` | `KSAMP_WARP_ANSWER` | `30` | seconds everyone has to answer a warp |
 | `--most-warp` | `KSAMP_MOST_WARP` | `100000` | the fastest warp a player may ask for, `2` to `100000`; a faster ask is taken as this |
+| `--warp-stops-power` | `KSAMP_WARP_STOPS_POWER` | `false` | stop a warp for everyone when a player's probe runs low on power; trusted players change it in a game with `warpstops power on` or `off` |
+| `--warp-stops-life-support` | `KSAMP_WARP_STOPS_LIFE_SUPPORT` | `true` | stop a warp for everyone when a player's crew runs low on air, water or food; `warpstops life on` or `off` |
 | `--stop-notice` | `KSAMP_STOP_NOTICE` | `15` | seconds the players are shown a countdown before the server stops; `0` for none |
 | `--lapse-within` | `KSAMP_LAPSE_WITHIN` | `10` | seconds a craft stays its owner's once another player flying nothing has watched it for 3 s and they are neither in it, looking at it, nor flying something within 10 km of it; a protected craft stays theirs at least 30 s |
 | `--kept-away` | `KSAMP_KEPT_AWAY` | `120` | seconds a player's craft are kept for them after they leave, nobody else's, and theirs again if they rejoin under the same Discord account (or name); `0` lets them go at once. Meanwhile a save from another game that lacks them is not taken as the world; after it, one that lacks a craft nothing said went is taken only once every game in the world has sent one without it. Not after a kick |
@@ -317,7 +321,7 @@ like `quit`.
 
 Commands typed into the server's console: `help`, `players`, `say <text>`, `kick <name> [why]` (or `kick #<id>` by the number `players` shows; a name may have spaces in it), `op <name>`, `trust <name>`, `deop <name>`, `admins`,
 `clear [name]`, `debris [name]`, `remove <craft>`, `protect <craft>`, `unprotect <craft>`, `protected`, `rename <craft> -> <new name>`, `reload` (or `reset`), `save [name]`,
-`saves`, `load <name>`, `delete <name>`, `deleted`, `restore <name>`, `status`, `version`, `fresh`, `logs`, `playerlogs [name]`, `set [key value]`, `settings`, `quit`.
+`saves`, `load <name>`, `delete <name>`, `deleted`, `restore <name>`, `warpstops [power|life on|off]`, `status`, `version`, `fresh`, `logs`, `playerlogs [name]`, `set [key value]`, `settings`, `quit`.
 
 `life-support` and `radiation` are KSA's two rules, which a game on its own takes from its start
 screen. In a server they are the server's, for everybody: `set life-support false` turns life support
@@ -485,6 +489,7 @@ admin is about, and can lose nothing that cannot be put back.
 | `clear`, `remove`, `protect`, `unprotect`, `rename` any craft | | yes | yes |
 | `save` under a new name, `load` | | yes | yes |
 | `kick` | | yes | yes |
+| `warpstops`: whether a warp stops for everyone for low power, and for low air, water or food | | yes | yes |
 | `save` over a save, `delete`, `deleted`, `restore`, `reload`, `fresh` | | | yes |
 | `op`, `trust`, `deop` | | | yes |
 | `logs`: download the server's log, for [operators](#operators-and-the-servers-log) only | | | |

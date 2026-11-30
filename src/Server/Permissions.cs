@@ -39,6 +39,9 @@ public static class Permissions
         ["snapshot"] = Wire.Role.Trusted,
         // The world it replaces is kept first, and a kept world that is let go goes to the bin.
         ["load"] = Wire.Role.Trusted,
+        // What stops a warp for everyone: the room's, so not each player's, and asked for by players
+        // to be in more hands than the admins', who are rarely there.
+        ["warpstops"] = Wire.Role.Trusted,
 
         ["delete"] = Wire.Role.Admin,
         ["deleted"] = Wire.Role.Admin,
@@ -72,7 +75,7 @@ public static class Permissions
     /// <summary>The commands that change the world, a save or who may do what: what the audit log keeps.</summary>
     private static readonly HashSet<string> Audited = new(StringComparer.OrdinalIgnoreCase)
     {
-        "kick", "clear", "debris", "sweep", "remove", "protect", "unprotect", "rename", "save", "snapshot", "load",
+        "kick", "clear", "debris", "sweep", "remove", "protect", "unprotect", "rename", "save", "snapshot", "load", "warpstops",
         "delete", "restore", "reload", "reset", "op", "trust", "deop", "fresh", "set", "settings", "quit", "exit", "stop",
     };
 

@@ -15,6 +15,10 @@ The players' logs are on the server, under `player-logs/<day>/` in the `ksamp-wo
   `the clock is N s ahead of every game keeping it`. Each warp's end now writes `the warp ran N s
   at Mx of Ax; <name>'s game Px`: that line is the measure of what warp is worth to players, and
   worth reading across a few days.
+- **A warp stops for a crew running low.** A warp with somebody's crew short of air, water or food
+  should end for everyone with `the warp stopped for <name>: <KSA's alert>` in chat, and a probe
+  running down should only write `would stop the warp ... which this server does not stop for` in
+  the server's log until a trusted player types `/warpstops power on`.
 - **A clock left far ahead comes back.** If every game is more than a minute behind, the server's
   log should say `so the clock goes back to <name>'s` once, and the players' `catching up` should
   clear within seconds rather than hours.

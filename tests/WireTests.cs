@@ -97,6 +97,8 @@ public class WireTests
                                   new Wire.Player(3, "Carol", true, "", 0.04f, 1f, Editing: true)]);
         Assert.Equal(roster.Players, RoundTrip(roster).Players);
         Assert.Equal(new Wire.Give("Rocket", 2, "s3ss10n"), RoundTrip(new Wire.Give("Rocket", 2, "s3ss10n")));
+        Assert.Equal(new Wire.WarpStop(Wire.WarpStopFor.LifeSupport, "Polar I: Water runs out in 2h"),
+                     RoundTrip(new Wire.WarpStop(Wire.WarpStopFor.LifeSupport, "Polar I: Water runs out in 2h")));
     }
 
     [Fact]

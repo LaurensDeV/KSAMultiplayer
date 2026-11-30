@@ -240,8 +240,13 @@ public static class Wire
     /// from the address of a seat only its keepalive holds taken as that game coming back. A game of
     /// 41 keeps the oldest of what came while its frame loop stood still, leaves the world when the
     /// loop comes back, and joins again beside its own seat.</para>
+    ///
+    /// <para>43 is a <see cref="WarpStop"/>: KSA dropping out of warp for a craft running low on power
+    /// or on what its crew breathes, drinks and eats, put to the server, which stops the room's warp
+    /// for the kinds its settings say. A game of 42 says nothing, and its player's crew starves
+    /// through a warp the server would have stopped for them.</para>
     /// </summary>
-    public const ushort Version = 42;
+    public const ushort Version = 43;
 
     /// <summary>
     /// The owner of a craft kept for a player who has just left, until they come back or it lapses.
@@ -404,6 +409,17 @@ public static class Wire
         LogsWanted = 36,
         Give = 37,
         Died = 38,
+        WarpStop = 39,
+    }
+
+    /// <summary>What KSA dropped out of warp for, as the server's settings tell the kinds apart.</summary>
+    public enum WarpStopFor : byte
+    {
+        /// <summary>A probe core's power running out, or a probe out of control without it.</summary>
+        Power = 1,
+
+        /// <summary>Air, water or food running out, or a kitten impaired for want of one.</summary>
+        LifeSupport = 2,
     }
 
     /// <summary>Where a warp has got to: nobody has asked, somebody has and is waiting, or it is running.</summary>
@@ -685,6 +701,12 @@ public static class Wire
 
     /// <summary>A game's answer to what somebody asked for.</summary>
     public sealed record WarpVote(bool Yes) : Message(Kind.WarpVote);
+
+    /// <summary>
+    /// KSA would have dropped this game out of warp for a craft of its own, and why, in KSA's own
+    /// words. One world has one time, so it is the server's to stop the room's warp or not.
+    /// </summary>
+    public sealed record WarpStop(WarpStopFor For, string Why) : Message(Kind.WarpStop);
 
     /// <param name="Who">Whose warp it is: who asked, and who alone may change or stop it.</param>
     /// <param name="Waiting">Players yet to answer, while asking. Empty otherwise.</param>
@@ -1089,6 +1111,10 @@ public static class Wire
             case WarpVote v:
                 w.U8(v.Yes ? (byte)1 : (byte)0);
                 break;
+            case WarpStop stop:
+                w.U8((byte)stop.For);
+                w.Text(stop.Why, ChatChars);
+                break;
             case Warp warp:
                 w.U8(warp.Who);
                 w.F32(warp.Speed);
@@ -1242,6 +1268,7 @@ public static class Wire
                 Kind.Rename => new Rename(r.Text(KeyChars), r.Text(KeyChars)),
                 Kind.WarpAsk => new WarpAsk(r.F32()),
                 Kind.WarpVote => new WarpVote(r.U8() != 0),
+                Kind.WarpStop => new WarpStop((WarpStopFor)r.U8(), r.Text(ChatChars)),
                 Kind.Warp => ReadWarp(ref r),
                 Kind.Owners => ReadOwners(ref r),
                 Kind.Gone => new Gone(r.Text(KeyChars)),

@@ -82,6 +82,41 @@ public class WarpSafetyTests
         Assert.Contains(rig.Server.Said, s => s.StartsWith("the warp ran") && s.Contains("Alice's game"));
     }
 
+    /// <summary>
+    /// KSA stops a game's warp for a crew running low and, if the server says so, for a probe low on
+    /// power; in a shared world that is the server's to do for everyone. By default the first does
+    /// and the second does not, as the players who asked for it chose.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    public void AWarpStopsForEveryoneWhereTheServerSaysKsaWouldHaveStoppedIt(bool powerStops, bool lifeStops, bool defaults)
+    {
+        using Rig rig = new(defaults ? new ServerOptions() : new ServerOptions { WarpStopsPower = powerStops, WarpStopsLifeSupport = lifeStops });
+        if (defaults) (powerStops, lifeStops) = (false, true);
+        Client a = Seed(rig);
+        Client b = JoinAndLoad(rig, "Bob");
+        a.AskWarp(10.0);
+        rig.Until(() => b.WarpWantsAnswer, what: "Bob to be asked");
+        b.VoteWarp(true);
+        rig.Until(() => rig.Server.Warp.Phase == Wire.WarpPhase.Running, what: "the warp to run");
+
+        b.SayWarpStop(Wire.WarpStopFor.Power, "Probe: probe core power runs out in 10m");
+        rig.For(1.0);
+        Assert.Equal(powerStops ? Wire.WarpPhase.None : Wire.WarpPhase.Running, rig.Server.Warp.Phase);
+        if (powerStops)
+        {
+            Assert.Contains(rig.Server.Said, s => s == "the warp stopped for Bob: Probe: probe core power runs out in 10m");
+            return;
+        }
+        Assert.Contains(rig.Server.Said, s => s.StartsWith("Bob's game would stop the warp") && s.EndsWith("which this server does not stop for"));
+
+        b.SayWarpStop(Wire.WarpStopFor.LifeSupport, "Polar I: Water runs out in 2h");
+        rig.For(1.0);
+        Assert.Equal(lifeStops ? Wire.WarpPhase.None : Wire.WarpPhase.Running, rig.Server.Warp.Phase);
+    }
+
     [Fact]
     public void EveryGameFarBehindTheClockBringsItBackToTheOneFurthestAlong()
     {
