@@ -23,6 +23,7 @@ output "worlds" {
       port      = world.port
       image     = coalesce(world.image, var.server_image)
       mods      = world.mods
+      optional  = world.optional_mods
       container = "ksamp-${name}"
       console   = "docker attach ksamp-${name}"
       volume    = "ksamp-world-${name}"
