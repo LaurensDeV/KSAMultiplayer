@@ -150,17 +150,18 @@ public sealed class Watch(Roster roster, Ticker clock, ILogger<Watch> log) : Bac
         });
     }
 
-    /// <summary>Whether every SRV record under a name gives this port. False where there is none, or nothing answered.</summary>
-    private static async Task<bool> NamedAt(string host, int port)
+    /// <summary>Whether every SRV record under a name gives this port. False where there is none; null where nothing answered.</summary>
+    private static async Task<bool?> NamedAt(string host, int port)
     {
         try
         {
-            return await Srv.Resolve($"{Srv.Service}.{host.Trim().TrimEnd('.')}", TimeSpan.FromSeconds(3)).ConfigureAwait(false) is { Length: > 0 } records
-                   && records.All(r => r.Port == port);
+            return await Srv.Resolve($"{Srv.Service}.{host.Trim().TrimEnd('.')}", TimeSpan.FromSeconds(3)).ConfigureAwait(false) is { } records
+                       ? records.Length > 0 && records.All(r => r.Port == port)
+                       : null;
         }
         catch (Exception)
         {
-            return false;
+            return null;
         }
     }
 
@@ -195,8 +196,9 @@ public sealed class Watch(Roster roster, Ticker clock, ILogger<Watch> log) : Bac
         if (found.Length == 0) return (nowhere, key, $"{e.Host} does not resolve to an IPv4 address");
         // A server on a port of its own is listed with that port after its name, which is right
         // and is not what its operator set a name up for: where the name's SRV record already
-        // says the port, the listing says the name is enough.
-        e.NameIsEnough = e.Port != Wire.LegacyPort && await NamedAt(e.Host, e.Port).ConfigureAwait(false);
+        // says the port, the listing says the name is enough. A lookup nobody answered says nothing
+        // about the record, and taken as "none" it put the port back on a page every few rounds.
+        e.NameIsEnough = e.Port != Wire.LegacyPort && (await NamedAt(e.Host, e.Port).ConfigureAwait(false) ?? e.NameIsEnough);
         if (e.FromHere)
         {
             if (found.FirstOrDefault(Roster.Reachable) is not { } usable)

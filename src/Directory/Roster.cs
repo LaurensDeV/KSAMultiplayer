@@ -31,7 +31,7 @@ public sealed class Entry
     /// <summary>Why it is not listed, in words its operator can act on. Empty once it is.</summary>
     public string Trouble { get; set; } = "";
 
-    /// <summary>Whether every SRV record under its name gives its port, so that the name alone finds it. Looked up each time the name is.</summary>
+    /// <summary>Whether every SRV record under its name gives its port, so that the name alone finds it. Looked up each time the name is, and kept as it was where that lookup goes unanswered.</summary>
     public bool NameIsEnough { get; set; }
 
     public string Where => Port == Wire.LegacyPort ? Host : $"{Host}:{Port}";
