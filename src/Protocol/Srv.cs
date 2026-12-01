@@ -27,7 +27,7 @@ public static class Srv
     /// <summary>The service as RFC 2782 names one: this protocol, over UDP.</summary>
     public const string Service = "_ksamp._udp";
 
-    private const int SrvType = 33, InClass = 1, DnsPort = 53;
+    private const int SrvType = 33, InClass = 1, DnsPort = 53, NoSuchName = 3;
 
     // 1232 is what a resolver may send over UDP without fragmenting on a 1280-byte path, which is
     // the figure the DNS flag day settled on. An answer longer than that sets TC and wants TCP; a
@@ -98,6 +98,9 @@ public static class Srv
             {
                 SocketReceiveFromResult got = await s.ReceiveFromAsync(buffer, from, stop.Token);
                 if (!got.RemoteEndPoint.Equals(resolver)) continue;
+                // A resolver that could not find out has said nothing about the name, and the next
+                // one may be able to.
+                if (Failed(buffer.AsSpan(0, got.ReceivedBytes), id)) break;
                 if (!Read(buffer.AsSpan(0, got.ReceivedBytes), id, out Record[] found)) continue;
                 // Answered, whatever it said. A name with no record of this service has none at any
                 // resolver, so asking the next one is a second wait for the same nothing.
@@ -170,7 +173,9 @@ public static class Srv
         ushort flags = BinaryPrimitives.ReadUInt16BigEndian(m[2..]);
         if ((flags & 0x8000) == 0) return false;        // somebody else's question, not an answer
         if ((flags & 0x0200) != 0) return false;        // cut short: what is here may not be all there is
-        if ((flags & 0x000F) != 0) return true;         // answered with a refusal or no such name
+        int rcode = flags & 0x000F;
+        if (rcode == NoSuchName) return true;
+        if (rcode != 0) return false;                   // a failure to find out, which says nothing about the name
 
         int questions = BinaryPrimitives.ReadUInt16BigEndian(m[4..]);
         int answers = BinaryPrimitives.ReadUInt16BigEndian(m[6..]);
@@ -209,6 +214,17 @@ public static class Srv
         }
         found = [.. records];
         return true;
+    }
+
+    /// <summary>
+    /// Whether this is the answer to <paramref name="id"/> and says the resolver could not find out:
+    /// a server failure or a refusal, as against a name with no such record.
+    /// </summary>
+    public static bool Failed(ReadOnlySpan<byte> m, ushort id)
+    {
+        if (m.Length < 12 || BinaryPrimitives.ReadUInt16BigEndian(m) != id) return false;
+        ushort flags = BinaryPrimitives.ReadUInt16BigEndian(m[2..]);
+        return (flags & 0x8000) != 0 && (flags & 0x000F) is not (0 or NoSuchName);
     }
 
     /// <summary>

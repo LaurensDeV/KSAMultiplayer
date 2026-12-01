@@ -64,6 +64,24 @@ public sealed class SrvTests
         Assert.Empty(found);
     }
 
+    [Theory]
+    [InlineData(2)]      // server failure
+    [InlineData(5)]      // refused
+    public void AResolverThatCouldNotFindOutSaysNothingAboutTheName(int rcode)
+    {
+        byte[] answer = Answer(Id, [], rcode: rcode);
+        Assert.False(Srv.Read(answer, Id, out _));
+        Assert.True(Srv.Failed(answer, Id));
+    }
+
+    [Fact]
+    public void NoSuchNameAndSomebodyElsesFailureAreNotFailuresToFindOut()
+    {
+        Assert.False(Srv.Failed(Answer(Id, [], rcode: 3), Id));
+        Assert.False(Srv.Failed(Answer(Id, [(0, 0, 50101, "mpcars.ksarmory.com")]), Id));
+        Assert.False(Srv.Failed(Answer(Id, [], rcode: 2), 0x1234));
+    }
+
     [Fact]
     public void CutShortIsNotTrusted()
     {
