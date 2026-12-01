@@ -257,6 +257,18 @@ public sealed class Client : IDisposable
     /// <summary>Every kitten the server has been told died in its world, by name, with whose game it was.</summary>
     public IReadOnlyDictionary<string, MemorialList.Death> Memorial => _memorial;
 
+    // The newest word of each kitten the server has passed on, to take none older over it.
+    private readonly Dictionary<string, uint> _crewStamps = new(StringComparer.Ordinal);
+
+    /// <summary>Kittens other games say crew their craft, newest last, for this game's roster: see <see cref="CrewList"/>.</summary>
+    public Queue<CrewList.Kitten> Crews { get; } = new();
+
+    /// <summary>Tells the server the kittens of this game's own craft, as its roster has them.</summary>
+    public void SayCrews(IReadOnlyCollection<CrewList.Kitten> kittens)
+    {
+        if (kittens.Count > 0) Upload(new Blob(BlobKind.Crew, "", 0, 0.0, CrewList.Encode(kittens)));
+    }
+
     // A sweep is not held for ever on a list that never comes: the craft it would spare are a few,
     // and the debris it is for is the reason anybody asked.
     private const double SweepWaitsSeconds = 5.0;
@@ -421,6 +433,8 @@ public sealed class Client : IDisposable
         (Role, Saves, _savesSerial) = (Wire.Role.Player, null, 0);
         (_protected, _protectedSerial, Rules) = ([], 0, null);
         (_memorial, _memorialSerial) = (new(StringComparer.Ordinal), 0);
+        _crewStamps.Clear();
+        Crews.Clear();
         _dying.Clear();
         _sweeps.Clear();
         (_told, _kept) = (null, "");
@@ -933,6 +947,16 @@ public sealed class Client : IDisposable
                             Dictionary<string, MemorialList.Death> next = new(StringComparer.Ordinal);
                             foreach (MemorialList.Death d in deaths) next[d.Kitten] = d;
                             (_memorial, _memorialSerial) = (next, state);
+                        }
+                        return;
+                    }
+                    if (blob.Kind == BlobKind.Crew)
+                    {
+                        foreach (CrewList.Kitten k in CrewList.Decode(blob.Data) ?? [])
+                        {
+                            if (_crewStamps.TryGetValue(k.Name, out uint had) && had >= k.Stamp) continue;
+                            _crewStamps[k.Name] = k.Stamp;
+                            Crews.Enqueue(k);
                         }
                         return;
                     }

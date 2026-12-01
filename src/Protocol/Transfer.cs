@@ -23,6 +23,9 @@ public enum BlobKind : byte
 
     /// <summary>The kittens that have died and whose game they died in, for every game: see <see cref="MemorialList"/>.</summary>
     Memorial = 6,
+
+    /// <summary>The kittens crewing the world's craft, from a game for the craft it owns and from the server for everyone else's: see <see cref="CrewList"/>.</summary>
+    Crew = 7,
 }
 
 /// <summary>
@@ -65,7 +68,7 @@ public sealed record Blob(BlobKind Kind, string Key, byte Owner, double Universe
         {
             using BinaryReader r = new(new MemoryStream(bytes));
             BlobKind kind = (BlobKind)r.ReadByte();
-            if (kind is not (BlobKind.World or BlobKind.Vehicle or BlobKind.Saves or BlobKind.Protected or BlobKind.Log or BlobKind.Memorial)) return null;
+            if (kind is not (BlobKind.World or BlobKind.Vehicle or BlobKind.Saves or BlobKind.Protected or BlobKind.Log or BlobKind.Memorial or BlobKind.Crew)) return null;
             string key = Encoding.UTF8.GetString(r.ReadBytes(r.ReadByte()));
             byte owner = r.ReadByte();
             double universe = r.ReadDouble();

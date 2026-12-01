@@ -96,8 +96,8 @@ Once you're in:
 - **Chat** from the window. Scroll up to read back; a new line brings the chat down to it, and so
   does opening a line to type.
 - **The kitten roster's Memorial** says whose game each kitten died in, after the cause: `Abandoned
-  by Kitten 5192`, with the craft it was aboard when you hover the name. Every player launches crew from the one
-  roster, and Abandon kills whoever is aboard, so this is how you find out who lost yours. A kitten
+  by Kitten 5192`, with the craft it was aboard when you hover the name. Every game keeps every
+  craft's crew in its roster, and Abandon kills whoever is aboard, so this is how you find out who lost yours. A kitten
   that died before a server had this, or in a world loaded from before, shows only its cause.
 - **On the developer's test server at `ksamp.gg`**, and on no other, your game sends the server its
   logs of your last few sessions when you join, the mod's and KSA's own, with addresses and your user name taken out,

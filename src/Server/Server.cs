@@ -668,6 +668,9 @@ public sealed class GameServer : IDisposable
     /// <summary>The kittens that have died in this world, and whose game each died in.</summary>
     public KittenMemorial Memorial { get; }
 
+    /// <summary>The kittens crewing the world's craft, as each craft's owner said them.</summary>
+    public KittenCrews Crews { get; } = new();
+
     /// <summary>KSA's rules as this server's settings have them, as the clock says them.</summary>
     public Wire.WorldRules Rules =>
         (Options.LifeSupport ? Wire.WorldRules.LifeSupport : 0) | (Options.Radiation ? Wire.WorldRules.Radiation : 0)
@@ -1693,6 +1696,9 @@ public sealed class GameServer : IDisposable
             if (c.Definition is not null && (c.Universe >= since || lacks) && c.Owner != 0 && c.Owner != p.Id) p.Link.Send(c.Definition, now, replaces: key);
         }
         foreach ((string key, double at) in _gone) if (at >= since) _udp.Send(new Wire.Gone(key), p.At);
+        // Every crew, the joiner's own included: a game back from a crash loaded somebody else's
+        // save, which held its craft and not who was in them.
+        if (Crews.Kittens.Count > 0) p.Link.Send(CrewBlob(Crews.Kittens), now);
         // Before the owners, which list each craft under the name it has now.
         foreach ((string was, string to, byte by, double renamedAt, _, uint serial) in _renames) if (renamedAt >= since) _udp.Send(new Wire.Name(was, to, by, serial), p.At);
         foreach (Wire.Owners page in OwnerPages()) _udp.Send(page, p.At);
@@ -1792,6 +1798,15 @@ public sealed class GameServer : IDisposable
                 {
                     Log($"kept {p.Name}'s game log of {Wire.Clip(blob.Key, Wire.KeyChars)}, {Blob.Size(blob.Data.Length)}");
                 }
+                return;
+            case BlobKind.Crew when p.Loaded:
+                if (CrewList.Decode(blob.Data) is not { } said) return;
+                List<CrewList.Kitten> changed = Crews.Take(said, p.Id, p.Name, OwnerOf, out int refused);
+                if (refused > 0) Limit(p, "kittens aboard craft that are not theirs, or more kittens than the server keeps");
+                if (changed.Count == 0) return;
+                SayCrews(p, changed);
+                byte[] crews = CrewBlob(changed);
+                foreach (Player other in _players.Values.Where(q => q.Loaded && q != p)) other.Link.Send(crews, _clock());
                 return;
             case BlobKind.Vehicle when p.Loaded && blob.Key.Length > 0:
                 // A definition under a name this player was refused is dropped; the claim that goes with
@@ -3717,6 +3732,23 @@ public sealed class GameServer : IDisposable
     /// <summary>Tells every game who the dead kittens were lost by, on the next tick that may: each draws its own roster.</summary>
     private void SayMemorial() => _memorialDue = true;
 
+    private static byte[] CrewBlob(IEnumerable<CrewList.Kitten> kittens) => new Blob(BlobKind.Crew, "", 0, 0.0, CrewList.Encode(kittens)).Encode();
+
+    // Where each crew is, said when a kitten changes craft and not when only its roster entry does:
+    // a crewed craft's kittens are said again every minute or so, as their mission time goes up.
+    private void SayCrews(Player p, List<CrewList.Kitten> changed)
+    {
+        foreach (IGrouping<string, CrewList.Kitten> aboard in changed.Where(k => k.Craft != _crewSaid.GetValueOrDefault(k.Name)).GroupBy(k => k.Craft))
+        {
+            string names = string.Join(", ", aboard.Select(k => k.Name));
+            Log(aboard.Key.Length > 0 ? $"{p.Name}'s game says {names} {(aboard.Count() == 1 ? "is" : "are")} aboard {aboard.Key}"
+                                      : $"{p.Name}'s game says {names} {(aboard.Count() == 1 ? "is" : "are")} aboard nothing");
+        }
+        foreach (CrewList.Kitten k in changed) _crewSaid[k.Name] = k.Craft;
+    }
+
+    private readonly Dictionary<string, string> _crewSaid = new(StringComparer.Ordinal);
+
     private byte[] MemorialBlob() => new Blob(BlobKind.Memorial, "", 0, 0.0, MemorialList.Encode(Memorial.Deaths, _memorialSerial)).Encode();
 
     /// <summary>Tells every admin here which worlds are kept: whenever that changes, so a window showing them never asks.</summary>
@@ -3783,6 +3815,8 @@ public sealed class GameServer : IDisposable
     private void ForgetTheWorldsCraft()
     {
         _crafts.Clear();
+        Crews.Clear();
+        _crewSaid.Clear();
         _sweeps.Clear();
         _gone.Clear();
         _docked.Clear();

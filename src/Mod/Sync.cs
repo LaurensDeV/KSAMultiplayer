@@ -2424,6 +2424,7 @@ internal static class Sync
         ToName.Clear();
         ForgetDockings();
         Seen.Clear();
+        Crews.Forget();
         foreach (Vehicle v in World.Vehicles()) Seen.Add(v);
         c.ForgetTracks();
         c.SayLoaded(World.Universe);
@@ -2694,6 +2695,7 @@ internal static class Sync
         SayDockedAway(c, here);
         SayDockedHere(c);
         PlaceOthers(c, here, flown);
+        Crews.Play(c, here);
     }
 
     // A craft of this game's that the server has renamed, because a player already had that name.

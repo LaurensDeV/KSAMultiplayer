@@ -245,8 +245,11 @@ public static class Wire
     /// or on what its crew breathes, drinks and eats, put to the server, which stops the room's warp
     /// for the kinds its settings say. A game of 42 says nothing, and its player's crew starves
     /// through a warp the server would have stopped for them.</para>
+    ///
+    /// <para>44 is the <see cref="CrewList"/>, a blob of a seventh kind. A game of 43 keeps no other
+    /// player's crew in its roster, and its save hands the world back with their craft empty.</para>
     /// </summary>
-    public const ushort Version = 43;
+    public const ushort Version = 44;
 
     /// <summary>
     /// The owner of a craft kept for a player who has just left, until they come back or it lapses.

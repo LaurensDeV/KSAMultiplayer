@@ -154,8 +154,8 @@ stranger sent it.
   tell a craft deleted from one that crashed, and one that crashed has to go from every world.
 - **Whose game each kitten died in.** `memorial.json` in `--data` (`KittenMemorial`), the newest
   death of each kitten by name: its cause, the craft, the universe time, and the player. KSA's save
-  keeps a death and nothing of who flew the kitten, every game launches crew from the one roster, and
-  the save comes from whichever game was asked last -- so the killer's own save is as often not the
+  keeps a death and nothing of who flew the kitten, every game launches crew from its own copy of
+  the roster, and the save comes from whichever game was asked last -- so the killer's own save is as often not the
   one taken, and nothing in the world said who. A game says `Died` from a prefix on
   `KittenRosterEntryData.Kill`, which every death meets while the kitten is still assigned to its
   craft, unless that craft is another player's copy in this world (`Sync.KittenDied`): their game
@@ -168,6 +168,26 @@ stranger sent it.
   why the list is kept across `load` and `fresh`, and is not part of a named save: a world loaded
   from before can hold a kitten of the same name dead of something else, and a fresh world's
   deaths are all said.
+- **Who crews each craft.** `Server.Crews` (`KittenCrews`), in memory only: each kitten's roster
+  entry as the game owning its craft last said it, the craft by the world's name for it and the seat
+  by its place in `Vehicle.Crew`. KSA keeps a crew in the roster and nowhere else: `IVASeat` saves its
+  kitten's name only where `Universe.KittenRoster` finds that kitten, and a load empties a seat
+  (`Universe.ClearInvalidSeats`) whose kitten the roster lacks. A game's roster is the world it
+  joined plus the kittens it hired itself, so before this a craft crewed after another game joined
+  came back from that game's save with nobody aboard -- on ksamp.gg, a player who crashed mid-burn
+  for the Moon and loaded the other player's save. A game says the kittens of the craft it owns
+  (`Crews.SayOwn`) as a `Blob` of a seventh kind, a `CrewList`: KSA's XML of each, gzipped, which
+  the server never reads. A kitten's seat, craft, death or retirement is said within two seconds, the
+  rest of its entry at most once a minute. The server takes a kitten aboard a craft from that
+  craft's owner, and one aboard nothing from the game that last said it or from anybody once its
+  craft is nobody's; it stamps each as said by that player and passes it to every other game that
+  has loaded, and the whole list to a game when it has loaded -- its own crews included, which is
+  how a game back from a crash recovers a crew the world it loaded lost. A game puts each in KSA's
+  roster (`Crews.Take`): a new kitten added, a known one given every field and property the save
+  writes, never one aboard a craft of its own; and a kitten said to be aboard a craft here in a seat
+  that is empty here is seated in it. Not kept on disk, and forgotten on `load` and `fresh`: a save
+  carries the crews once every game holds them, and a world put in place is one whose kittens these
+  are not.
 - **KSA's rules.** Whether life support and radiation are on is the `life-support` and `radiation`
   settings, both on unless the operator says otherwise, and said in every `Clock`
   (`Wire.WorldRules`): five times a second to everybody, so a change is every game's within the
@@ -1746,6 +1766,16 @@ for, in `docs/LIVE-CHECKS.md`.
   radiation; a kitten dying in a watcher's copy of another player's craft and not said; the name
   drawn after the cause on the Memorial tab; and the chat's history scrolling above a line that
   stays put, taken back down by a new line or by Enter.
+
+- **Every game's crews in every roster.** Not seen in a game. The server's half is in its tests
+  (`CrewTests`): a crew passed to every other game and to one joining later, a game refused the crew
+  of a craft that is not its own, the same word passed on once, and a world replaced forgetting it.
+  Not seen: KSA's roster taking a kitten added or copied while the game runs, and the next save of
+  that game seating it; a seat filled again in a craft loaded with it empty; life support and
+  radiation now running on another player's crew in a watcher's copy, which it did already for a
+  crew older than the watcher's join; and two games that hired kittens of one name. The check is the
+  crash it is for: game B joins, game A launches a crewed craft, A is closed without a save so the
+  server takes B's, and A joins again to a crew in its seats and a craft it can fly.
 
 - **Players' logs a piece at a time, short of the two-games rig.** Seen with two games and a
   Windows server on one machine on 2026-11-25, `KSAMP_LOGS_TO` pointing the games at it: each sent
