@@ -48,6 +48,21 @@ public class EverywhereTests
     }
 
     [Fact]
+    public void WhatOnlyOneDirectorySaysOfAServerSurvivesTheOtherSeeingItLater()
+    {
+        Listed ours = new("cars.example.org", 50101, "Cars", Seen: 100, Srv: true, Id: "mpcars", Who: ["Jeb"]);
+        Listed theirs = new("cars.example.org", 50101, "Cars", Players: 1, Seen: 105);
+
+        foreach (Everything all in new[] { Everywhere.Merge([From("ours", ours), From("theirs", theirs)]),
+                                           Everywhere.Merge([From("theirs", theirs), From("ours", ours)]) })
+        {
+            Listed merged = Assert.Single(all.Servers).Listed;
+            Assert.Equal((1, 105L, true, "mpcars"), (merged.Players, merged.Seen, merged.Srv, merged.Id));
+            Assert.Equal(["Jeb"], merged.Who!);
+        }
+    }
+
+    [Fact]
     public void TheRowsWorthJoiningComeFirst()
     {
         Everything all = Everywhere.Merge(

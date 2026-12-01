@@ -116,7 +116,11 @@ public sealed class Everywhere(Roster roster, Ticker clock)
                     rows[key] = row = (Plain(s), []);
                     order.Add(key);
                 }
-                else if (s.Seen > row.Listed.Seen) rows[key] = row = (Plain(s), row.By);
+                else
+                {
+                    Listed other = Plain(s);
+                    rows[key] = row = (s.Seen > row.Listed.Seen ? Both(other, row.Listed) : Both(row.Listed, other), row.By);
+                }
                 if (!row.By.Contains(name)) row.By.Add(name);
             }
         }
@@ -128,6 +132,18 @@ public sealed class Everywhere(Roster roster, Ticker clock)
             .Select(r => new Carried(r.Listed, [.. r.By]))];
         return new Everything(Version, [.. names], servers);
     }
+
+    /// <summary>
+    /// The more recent account of a server, with what only the other one says. A directory built
+    /// before a field existed leaves it out, and the row it saw last took the port back onto the
+    /// page from the one that had found the name's SRV record.
+    /// </summary>
+    private static Listed Both(Listed newer, Listed older) => newer with
+    {
+        Srv = newer.Srv || older.Srv,
+        Id = newer.Id.Length > 0 ? newer.Id : older.Id,
+        Who = newer.Who ?? older.Who,
+    };
 
     private static Listed Plain(Listed s) => s with
     {
