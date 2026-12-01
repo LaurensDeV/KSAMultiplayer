@@ -182,6 +182,7 @@ resource "docker_container" "other_world" {
     each.value.advertise == true ? ["KSAMP_ADVERTISE=true"] : [],
     each.value.advertise_as == null ? [] : ["KSAMP_ADVERTISE_AS=${each.value.advertise_as}"],
     each.value.mods == null ? [] : ["KSAMP_MODS=${each.value.mods}"],
+    each.value.optional_mods == null ? [] : ["KSAMP_OPTIONAL_MODS=${each.value.optional_mods}"],
     each.value.ksa_build == null ? [] : ["KSAMP_KSA_BUILD=${each.value.ksa_build}"],
     each.value.empty_world == null ? [] : ["KSAMP_EMPTY_WORLD=${each.value.empty_world}"],
     # The same admins on every world: they are the operator's, not one world's.

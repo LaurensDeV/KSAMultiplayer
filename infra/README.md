@@ -164,7 +164,9 @@ carries, which for a mod built from a repository ends in the commit: `0.1.12+8b1
 `FastAndPurrious` wants the mod at any version, `FastAndPurrious@0.1.12` wants that release
 whatever commit built it, and `FastAndPurrious@0.1.12+8b152a3` wants that build and no other. A
 player with another is told which one the server wants. The version a build carries is in its log's
-first lines, and in the refusal of a server that wants a different one. `ksa_build` and
+first lines, and in the refusal of a server that wants a different one. `optional_mods` is the
+`optional-mods` setting: mods a player may have on or off at any version, for a world that lets
+players keep mods that change only their own game. `ksa_build` and
 `empty_world` are the settings of the same names, and so are `advertise` and `advertise_as`:
 `advertise = true` with `advertise_as = "cars.ksamp.gg"` puts the world in a game's server list
 under that name and the world's own port. The first server's are variables of their own,

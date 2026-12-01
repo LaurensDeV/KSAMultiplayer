@@ -71,7 +71,9 @@ variable "memory_mb" {
 #
 # `mods` is what the server turns a player away for not having, as the `mods` setting is: ids
 # separated by commas, each held to a version after an @ where one is given. Left out, the world
-# wants whatever the first player to bring it a world had enabled.
+# wants whatever the first player to bring it a world had enabled. `optional_mods` is the
+# `optional-mods` setting: mods a player may have on or off, at any version, which only that
+# player's own game is changed by.
 #
 # `advertise` lists the world in the public directories, which is what puts it in a game's server
 # list, and `advertise_as` is the name it is listed under: the machine's own, since a directory
@@ -82,6 +84,7 @@ variable "worlds" {
     port                   = number
     image                  = optional(string)
     mods                   = optional(string)
+    optional_mods          = optional(string)
     ksa_build              = optional(string)
     empty_world            = optional(string)
     advertise              = optional(bool)
