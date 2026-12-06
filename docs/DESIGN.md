@@ -751,8 +751,12 @@ takes at most the last ten minutes of it with them. KSA's are read from KSA's ow
 (`Constants.LogsFolderPath`) and the mod's from its `Logs` beside it: one folder on Windows, two on
 Linux, where every KSA log was looked for beside the mod's and none ever came -- 51 sessions on
 `ksamp.gg` from 2026-11-28 to 2026-12-06, a crash in one game among them. Not yet seen from a Linux
-game. A game that finds no KSA log of its own session says so once as it joins, with the newest of
-KSA's files it did find.
+game. KSA moves each finished session's log to `logs/Archives` as the next one starts, renamed
+`KittenSpaceAgency.<day last written>.<count>.log`, so a session before this one is read from there,
+newest last written first, and is sent under that name: a session whose log went piece by piece
+while it ran goes again whole under the new one, since nothing in an archive says which it was. Not
+yet seen in a game. A game that finds no KSA log of its own session says so once as it joins, with
+the newest of KSA's files it did find.
 
 Each file goes a piece at a time, each line once (`LogPieces`). `KSAMultiplayer.sent` beside the
 logs says how far each has gone, in bytes and in lines, under the name the next launch leaves it

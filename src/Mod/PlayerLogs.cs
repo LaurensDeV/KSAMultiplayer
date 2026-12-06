@@ -178,8 +178,13 @@ internal static class PlayerLogs
         }
     }
 
+    // Where KSA moves each finished session's log as the next one starts
+    // (Brutal.Monitor's LogArchiver), as KittenSpaceAgency.<day last written>.<count>.log: what
+    // is left in `logs` of a session before this one is an .abnormal-exit summary at most.
+    private static string KsaArchives => KsaFolder is { Length: > 0 } k ? Path.Combine(k, "Archives") : "";
+
     // A KSA session's files share their first three parts: KittenSpaceAgency, when it began, and
-    // the process it ran in.
+    // the process it ran in. An archived log's three are its day and its count, one file each.
     private static string KsaSession(string name) => string.Join('.', name.Split('.').Take(3));
 
     private static List<Piece> Read()
@@ -202,15 +207,18 @@ internal static class PlayerLogs
         }
         DirectoryInfo? ksaFolder = KsaFolder is { Length: > 0 } k && Directory.Exists(k) ? new DirectoryInfo(k) : null;
         FileInfo[] ksa = ksaFolder?.GetFiles("KittenSpaceAgency.??????-??????.*.log") ?? [];
+        FileInfo[] archived = KsaArchives is { Length: > 0 } a && Directory.Exists(a)
+            ? new DirectoryInfo(a).GetFiles("KittenSpaceAgency.??????.*.log") : [];
         string own = $".{Environment.ProcessId}";
-        string[] before = [.. ksa.Select(f => KsaSession(f.Name)).Where(s => !s.EndsWith(own, StringComparison.Ordinal))
-                                 .Distinct().OrderByDescending(s => s, StringComparer.Ordinal).Take(Sessions)];
-        foreach (FileInfo f in ksa)
+        foreach (FileInfo f in ksa.Where(f => KsaSession(f.Name).EndsWith(own, StringComparison.Ordinal)))
         {
-            string session = KsaSession(f.Name);
-            bool mine = session.EndsWith(own, StringComparison.Ordinal);
-            if (mine || before.Contains(session)) Add(f, Path.GetFileNameWithoutExtension(f.Name), mine);
+            Add(f, Path.GetFileNameWithoutExtension(f.Name), mine: true);
         }
+        // Newest by when they were last written, which is the one order a summary named for when
+        // its session began and an archive named for the day it ended share.
+        IEnumerable<FileInfo> before = ksa.Where(f => !KsaSession(f.Name).EndsWith(own, StringComparison.Ordinal)).Concat(archived)
+            .GroupBy(f => KsaSession(f.Name)).OrderByDescending(g => g.Max(f => f.LastWriteTimeUtc)).Take(Sessions).SelectMany(g => g);
+        foreach (FileInfo f in before) Add(f, Path.GetFileNameWithoutExtension(f.Name), mine: false);
         // KSA's log of this very session is the one that says what KSA did to a craft. What was
         // there instead is what tells a log KSA had not written yet from one it wrote somewhere else.
         _noKsaLog = null;
@@ -255,9 +263,8 @@ internal static class PlayerLogs
             Dictionary<string, (long Bytes, int Lines)> sent = Ledger();
             foreach (Piece p in arrived) LogPieces.Further(sent, p.Name, (p.Bytes, p.Lines));
             string mine = Log.Path is { } path && Began(path) is { } began ? $"KSAMultiplayer.{began:yyMMdd-HHmmss}" : "";
-            string ksa = KsaFolder;
-            string[] rows = [.. LogPieces.Rows(sent.Where(e => e.Key == mine || File.Exists(Path.Combine(Folder, e.Key + ".log"))
-                                                               || (ksa.Length > 0 && File.Exists(Path.Combine(ksa, e.Key + ".log")))))];
+            string[] folders = [.. new[] { Folder, KsaFolder, KsaArchives }.Where(f => f.Length > 0)];
+            string[] rows = [.. LogPieces.Rows(sent.Where(e => e.Key == mine || folders.Any(f => File.Exists(Path.Combine(f, e.Key + ".log")))))];
             string writing = SentPath + ".new";
             File.WriteAllLines(writing, rows);
             File.Move(writing, SentPath, overwrite: true);
