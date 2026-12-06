@@ -167,6 +167,17 @@ internal static class PlayerLogs
     private static string Folder => Path.GetDirectoryName(Log.Path) ?? "";
     private static string SentPath => Path.Combine(Folder, "KSAMultiplayer.sent");
 
+    // KSA's own logs are in its `logs`, and the mod's in `Logs`: one folder on Windows, two on Linux,
+    // where every Linux player's KSA log was looked for beside the mod's and never found.
+    private static string KsaFolder
+    {
+        get
+        {
+            try { return KSA.Constants.LogsFolderPath; }
+            catch (Exception) { return ""; }
+        }
+    }
+
     // A KSA session's files share their first three parts: KittenSpaceAgency, when it began, and
     // the process it ran in.
     private static string KsaSession(string name) => string.Join('.', name.Split('.').Take(3));
@@ -189,7 +200,8 @@ internal static class PlayerLogs
         {
             Add(new FileInfo(path), $"KSAMultiplayer.{began:yyMMdd-HHmmss}", mine: true);
         }
-        FileInfo[] ksa = folder.GetFiles("KittenSpaceAgency.??????-??????.*.log");
+        DirectoryInfo? ksaFolder = KsaFolder is { Length: > 0 } k && Directory.Exists(k) ? new DirectoryInfo(k) : null;
+        FileInfo[] ksa = ksaFolder?.GetFiles("KittenSpaceAgency.??????-??????.*.log") ?? [];
         string own = $".{Environment.ProcessId}";
         string[] before = [.. ksa.Select(f => KsaSession(f.Name)).Where(s => !s.EndsWith(own, StringComparison.Ordinal))
                                  .Distinct().OrderByDescending(s => s, StringComparer.Ordinal).Take(Sessions)];
@@ -199,15 +211,14 @@ internal static class PlayerLogs
             bool mine = session.EndsWith(own, StringComparison.Ordinal);
             if (mine || before.Contains(session)) Add(f, Path.GetFileNameWithoutExtension(f.Name), mine);
         }
-        // KSA's log of this very session is the one that says what KSA did to a craft, and on
-        // ksamp.gg one player's never came while the sessions before it did. What was there instead
-        // is what tells a log KSA had not written yet from one it wrote somewhere else.
+        // KSA's log of this very session is the one that says what KSA did to a craft. What was
+        // there instead is what tells a log KSA had not written yet from one it wrote somewhere else.
         _noKsaLog = null;
         if (!ksa.Any(f => KsaSession(f.Name).EndsWith(own, StringComparison.Ordinal)))
         {
-            string[] seen = [.. folder.GetFiles("KittenSpaceAgency*").OrderByDescending(f => f.LastWriteTimeUtc).Take(4)
+            string[] seen = [.. (ksaFolder?.GetFiles("KittenSpaceAgency*") ?? []).OrderByDescending(f => f.LastWriteTimeUtc).Take(4)
                                       .Select(f => $"{f.Name} ({f.Length / 1024} KB)")];
-            _noKsaLog = $"no KSA log of this session (process {Environment.ProcessId}) beside the mod's; the newest of KSA's there: {(seen.Length > 0 ? string.Join(", ", seen) : "none")}";
+            _noKsaLog = $"no KSA log of this session (process {Environment.ProcessId}) in KSA's logs folder{(ksaFolder is null ? ", which is not there" : "")}; the newest of KSA's there: {(seen.Length > 0 ? string.Join(", ", seen) : "none")}";
         }
         return found;
 
@@ -244,7 +255,9 @@ internal static class PlayerLogs
             Dictionary<string, (long Bytes, int Lines)> sent = Ledger();
             foreach (Piece p in arrived) LogPieces.Further(sent, p.Name, (p.Bytes, p.Lines));
             string mine = Log.Path is { } path && Began(path) is { } began ? $"KSAMultiplayer.{began:yyMMdd-HHmmss}" : "";
-            string[] rows = [.. LogPieces.Rows(sent.Where(e => e.Key == mine || File.Exists(Path.Combine(Folder, e.Key + ".log"))))];
+            string ksa = KsaFolder;
+            string[] rows = [.. LogPieces.Rows(sent.Where(e => e.Key == mine || File.Exists(Path.Combine(Folder, e.Key + ".log"))
+                                                               || (ksa.Length > 0 && File.Exists(Path.Combine(ksa, e.Key + ".log")))))];
             string writing = SentPath + ".new";
             File.WriteAllLines(writing, rows);
             File.Move(writing, SentPath, overwrite: true);
