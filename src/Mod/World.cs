@@ -1004,8 +1004,6 @@ internal static class World
                 why = $"KSA refused to add {data.Id} to this world";
                 return null;
             }
-            // TEMPORARY: KSA transfer planner workaround -- remove with Planner.cs when KSA is fixed.
-            Planner.StopCalculating($"{data.Id} came into this world");
             parent.Children.Add(built);
             return built;
         }
@@ -1207,8 +1205,6 @@ internal static class World
             PhysicsStates.GetStatesCcf(in states.Origin, in states.Kinematic, out double3 hereCcf, out _, out _);
             if (ReferenceEquals(v.Parent, body) && Vec(hereCcf - D(s.PositionCcf)) < nearEnoughM) return false;
             double3 cce = D(s.PositionCcf).Transform(body.GetCcf2Cce());
-            // TEMPORARY: KSA transfer planner workaround -- remove with Planner.cs when KSA is fixed.
-            Planner.BeforeMoving(v, body);
             v.TeleportToLocation(body, body.GetLatitudeFromCce(cce), body.GetLongitudeFromCce(cce));
             return true;
         }
@@ -1234,8 +1230,6 @@ internal static class World
         double ahead = Math.Max(0.0, Math.Min(origin, Universe) - epoch);
         double3 positionCci = D(s.PositionCci) + (D(s.VelocityCci) * ahead);
         Orbit orbit = Orbit.CreateFromStateCci(body, new UniverseTime(epoch + ahead), positionCci, D(s.VelocityCci), v.OrbitColor);
-        // TEMPORARY: KSA transfer planner workaround -- remove with Planner.cs when KSA is fixed.
-        Planner.BeforeMoving(v, body);
         v.SetFlightPlan(new FlightPlan(orbit, KeyHash.Make(v.Id.AsSpan())));
         return true;
     }
@@ -1604,8 +1598,6 @@ internal static class World
             Orbit orbit = Orbit.CreateFromStateCci(body, new UniverseTime(Universe), now.PositionCci, now.VelocityCci, v.OrbitColor);
             // Refused rather than thrown when the trajectory cannot be worked out, so this is asked
             // again rather than taken as done.
-            // TEMPORARY: KSA transfer planner workaround -- remove with Planner.cs when KSA is fixed.
-            Planner.BeforeMoving(v, body);
             v.Teleport(orbit, null, null);
             // As KSA does after its own teleports. The distance it would credit is zero across a
             // change of body, so nothing is awarded for the 384,000 km the craft did not travel.
@@ -1946,8 +1938,6 @@ internal static class World
             PhysicsStates.GetStatesCci(in states.Origin, in states.Kinematic, out double3 positionCci, out double3 velocityCci, out _);
             double3 out_ = PortAt(other, port) - other.GetPositionCce() + (Facing(other, port) * metres);
             Orbit orbit = Orbit.CreateFromStateCci(body, new UniverseTime(Universe), positionCci + out_.Transform(body.GetCce2Cci()), velocityCci, v.OrbitColor);
-            // TEMPORARY: KSA transfer planner workaround -- remove with Planner.cs when KSA is fixed.
-            Planner.BeforeMoving(v, body);
             v.Teleport(orbit, null, null);
             v.UpdatePerFrameData();
             return null;
@@ -2037,8 +2027,6 @@ internal static class World
             PhysicsStates.GetStatesCci(in states.Origin, in states.Kinematic, out double3 positionCci, out double3 velocityCci, out _);
             double3 further = positionCci * (metres / Vec(positionCci));
             Orbit orbit = Orbit.CreateFromStateCci(body, new UniverseTime(Universe), positionCci + further, velocityCci, v.OrbitColor);
-            // TEMPORARY: KSA transfer planner workaround -- remove with Planner.cs when KSA is fixed.
-            Planner.BeforeMoving(v, body);
             v.Teleport(orbit, null, null);
             v.UpdatePerFrameData();
             return null;
@@ -2064,8 +2052,6 @@ internal static class World
         double speed = Math.Sqrt(body.Mass * KSA.Constants.GRAVITATIONAL_CONSTANT / radius);
         Orbit orbit = Orbit.CreateFromStateCci(body, new UniverseTime(Universe), new double3(radius, 0.0, 0.0),
                                                new double3(0.0, speed, 0.0), v.OrbitColor);
-        // TEMPORARY: KSA transfer planner workaround -- remove with Planner.cs when KSA is fixed.
-        Planner.BeforeMoving(v, body);
         v.Teleport(orbit, null, null);
         v.UpdatePerFrameData();
         return ReferenceEquals(v.GetPhysicsStatesMutable().Origin.Parent, body) ? null : $"KSA would not move {v.Id} to {bodyId}";
@@ -2515,6 +2501,8 @@ internal static class World
         {
             if (v.IsControllable) return null;
             if (!v.HasControlModule) return "it has no control module";
+            // KSA withholds full control from a craft out of signal while its control state stays healthy.
+            if (v.Authority is ControlAuthority.UploadedBurnsOnly or ControlAuthority.AttitudeOnly) return "it has no signal";
             return ControlState?.GetValue(v) is VehicleControl c ? c switch
             {
                 VehicleControl.CrewIncapacitated => "its crew are incapacitated",

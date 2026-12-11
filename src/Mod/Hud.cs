@@ -43,7 +43,7 @@ internal static class Hud
             (typeof(Program), nameof(Program.UpdateShaderData)),
             (typeof(Program), nameof(Program.ShouldDrawVehicleCanvas)),
             (typeof(Program), "UpdateGauges"),
-            (typeof(GaugeCanvas), nameof(GaugeCanvas.IsContextVisible)),
+            (typeof(GaugeCanvas), nameof(GaugeCanvas.IsVisibleInAll)),
             (typeof(GaugeCanvas), "RegisterOpaqueCoverage"),
             (typeof(GaugeCanvas), nameof(GaugeCanvas.CanvasesRender)),
             (typeof(GaugeButtonBinding), nameof(GaugeButtonBinding.PackData)),

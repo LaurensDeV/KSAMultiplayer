@@ -858,11 +858,11 @@ internal sealed class Bridge
         return Done(new() { ["stalled_s"] = seconds });
     }
 
-    // KSA's transfer planner, opened or shut, and whether it is working out a porkchop.
+    // KSA's transfer planner, opened or shut.
     private static Reply ShowPlanner(BridgeCommand command)
     {
         if (command.Has("open")) TransferPlanner.ShowPlanWindow = command.Flag("open", true);
-        return Done(new() { ["open"] = TransferPlanner.ShowPlanWindow, ["calculating"] = Planner.Calculating });
+        return Done(new() { ["open"] = TransferPlanner.ShowPlanWindow });
     }
 
     // The translation keys, held or let go: a kitten walked across the ground, or a craft pushed

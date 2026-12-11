@@ -269,18 +269,6 @@ internal static class Hooks
                   "there is nothing in KSA's menu bar to say this game is in a shared world");
             Patch(AccessTools.Method(typeof(Universe), nameof(Universe.DestroyVehicleFromEvent)), nameof(BeforeDestroy),
                   "another player's craft can be wrecked in this world alone");
-            // TEMPORARY: KSA transfer planner workaround -- remove these four patches when KSA is fixed (see the banner in Planner.cs).
-            // Every way a craft leaves the lookup, or moves in it.
-            Patch(AccessTools.Method(typeof(CelestialSystem), nameof(CelestialSystem.Deregister), [typeof(Astronomical)]), nameof(BeforeDeregister),
-                  "a craft taken away with the transfer planner open ends the game");
-            PatchFinally(AccessTools.Method(typeof(CelestialSystem), nameof(CelestialSystem.Deregister), [typeof(Astronomical)]), nameof(AfterLookupChanged),
-                  "a craft taken away with the transfer planner open ends the game");
-            Patch(AccessTools.Method(typeof(CelestialSystem), nameof(CelestialSystem.DestroyAllVehicles)), nameof(BeforeDestroyAll),
-                  "a world loaded with the transfer planner open can end the game");
-            Patch(AccessTools.Method(typeof(CelestialSystem), nameof(CelestialSystem.Rename)), nameof(BeforeRename),
-                  "a craft renamed with the transfer planner open can end the game");
-            PatchFinally(AccessTools.Method(typeof(CelestialSystem), nameof(CelestialSystem.Rename)), nameof(AfterLookupChanged),
-                  "a craft renamed with the transfer planner open can end the game");
             // A workaround for a bug in KSA: see AfterPowerForecast.
             PatchFinally(AccessTools.Method(typeof(PowerForecast), nameof(PowerForecast.Compute), [typeof(PartTree), typeof(Part)]), nameof(AfterPowerForecast),
                   "a craft whose battery list KSA has let go stale ends the game every frame it is drawn");
@@ -367,13 +355,6 @@ internal static class Hooks
                 Patch(AccessTools.Method(typeof(Vehicle), method), before, "a craft low on power or supplies goes on warping in a shared world");
                 PatchFinally(AccessTools.Method(typeof(Vehicle), method), nameof(AfterAlert), "a craft low on power or supplies goes on warping in a shared world");
             }
-            // TEMPORARY: KSA boarding workaround -- remove these three patches when KSA is fixed (see the banner above BeforeAddCrew).
-            Patch(AccessTools.Method(typeof(KittenEva), nameof(KittenEva.BoardVehicle), [typeof(Vehicle), typeof(EVADoor)]), nameof(BeforeBoardRememberSeat),
-                  "a kitten boarding a station's second capsule of a kind is seated in the first");
-            PatchFinally(AccessTools.Method(typeof(KittenEva), nameof(KittenEva.BoardVehicle), [typeof(Vehicle), typeof(EVADoor)]), nameof(AfterBoard),
-                  "a kitten boarding a station's second capsule of a kind is seated in the first");
-            Patch(AccessTools.Method(typeof(Vehicle), nameof(Vehicle.AddCrew), [typeof(KeyHash), typeof(string), typeof(string)]), nameof(BeforeAddCrew),
-                  "a kitten boarding a station's second capsule of a kind is seated in the first");
             // The hatch's own button, so a craft that is somebody else's does not offer a way out of
             // it that will be refused: an offer nobody can take is worse than no offer.
             Patch(AccessTools.Method(typeof(EVADoor), nameof(EVADoor.ShowContextMenu), [typeof(Vehicle)]), nameof(BeforeHatchMenu),
@@ -1206,76 +1187,6 @@ internal static class Hooks
         }
     }
 
-    // ---------------------------------------------------------------- the transfer planner, kept on its craft
-    //
-    // TEMPORARY: KSA transfer planner workaround -- a bug in KSA, not in this mod. Remove this whole
-    // section (down to "end of TEMPORARY") when KSA is fixed: see the banner in Planner.cs.
-
-    private static (Astronomical? Source, Astronomical? Destination) _plannerHeld;
-
-    private static Astronomical? _leaving;
-
-    private static void BeforeDeregister(Astronomical astronomical)
-    {
-        try
-        {
-            // Before, because this is also where KSA takes the craft out of its body's children.
-            if (astronomical is Vehicle v) Planner.StopCalculating($"{v.Id} left this world");
-            _plannerHeld = Planner.Held();
-            _leaving = astronomical;
-        }
-        catch (Exception e)
-        {
-            Complain("keeping the transfer planner on its craft", e);
-        }
-    }
-
-    // Not one Deregister a craft: KSA empties the lookup itself, so the planner is let go before.
-    private static void BeforeDestroyAll()
-    {
-        try
-        {
-            Planner.LetGo("this world's craft are all being taken away");
-        }
-        catch (Exception e)
-        {
-            Complain("keeping the transfer planner on its craft", e);
-        }
-    }
-
-    private static void BeforeRename(Vehicle vehicle)
-    {
-        try
-        {
-            _plannerHeld = Planner.Held();
-            _leaving = null;
-        }
-        catch (Exception e)
-        {
-            Complain("keeping the transfer planner on its craft", e);
-        }
-    }
-
-    // A finalizer, so a change that throws halfway still leaves the planner pointing somewhere real.
-    private static void AfterLookupChanged()
-    {
-        try
-        {
-            Planner.Repoint(_plannerHeld, _leaving);
-        }
-        catch (Exception e)
-        {
-            Complain("keeping the transfer planner on its craft", e);
-        }
-        finally
-        {
-            _plannerHeld = default;
-            _leaving = null;
-        }
-    }
-
-    // ---------------------------------------------------------------- end of TEMPORARY: KSA transfer planner workaround
-
     /// <summary>
     /// A forecast of nothing, rather than the game ended, when KSA's cached list of a circuit's
     /// batteries points past the craft's battery states, and the list made again for the next look.
@@ -1592,80 +1503,6 @@ internal static class Hooks
         return false;
     }
 
-    // ##################################################################################################
-    // ##                                                                                              ##
-    // ##   TEMPORARY: A WORKAROUND FOR A BUG IN KSA ITSELF. DELETE THIS SECTION WHEN KSA FIXES IT.     ##
-    // ##                                                                                              ##
-    // ##   Reported to RocketWerkz on 2026-11-30 against KSA 2026.11.25.5949: "Boarding a craft with   ##
-    // ##   two Mk1 Command Pods seats the kitten in the wrong pod (or refuses with SeatTaken)". The    ##
-    // ##   report's saves, BoardWrongPod and BoardSeatTaken, reproduce it every time in UNMODDED KSA:  ##
-    // ##                                                                                              ##
-    // ##       KSA.exe -load BoardWrongPod     B   -> Hepuff sits in the Gemini7 pod, not the Rocket's ##
-    // ##       KSA.exe -load BoardSeatTaken    B   -> "'Hepuff' could not board 'Gemini7': SeatTaken"  ##
-    // ##                                                                                              ##
-    // ##   On every KSA upgrade, look at KittenEva.BoardVehicle in the decompiled game. If it no       ##
-    // ##   longer passes AddCrew (seat.Parent.FullPart.Id, seat.TemplateId) but seats the hatch's own  ##
-    // ##   IVASeat, or those saves now seat Hepuff in the Rocket's pod, remove ALL of:                 ##
-    // ##                                                                                              ##
-    // ##     - Hooks.cs: the three patches under "TEMPORARY: KSA boarding workaround" in Install,     ##
-    // ##       this section (down to "end of TEMPORARY: KSA boarding workaround"), and the AddCrew   ##
-    // ##       line in PinTheSignatures                                                              ##
-    // ##     - docs/DESIGN.md: "A kitten seated behind the hatch it boarded by"                       ##
-    // ##                                                                                              ##
-    // ##   grep -rn "KSA boarding workaround" finds every one of them.                                ##
-    // ##                                                                                              ##
-    // ##################################################################################################
-
-    // ---------------------------------------------------------------- TEMPORARY: KSA boarding workaround
-
-    // The seat behind the hatch a kitten is climbing in by, for the length of KSA's BoardVehicle.
-    private static IVASeat? _boardingSeat;
-
-    private static void BeforeBoardRememberSeat(EVADoor door) => _boardingSeat = door?.AlignedSeat;
-
-    private static Exception? AfterBoard(Exception? __exception)
-    {
-        _boardingSeat = null;
-        return __exception;
-    }
-
-    /// <summary>
-    /// A kitten seated behind the hatch it climbed in by, rather than in the first seat of the same
-    /// name on any part of the same kind.
-    ///
-    /// <para>A bug in KSA 2026.11.25.5949: <c>BoardVehicle</c> passes <c>AddCrew</c> the hatch's seat
-    /// as a part template id and a seat id, and <c>AddCrew</c> takes the first match in the whole
-    /// craft. A station with two capsules of one kind docked to it seats a kitten boarding the second
-    /// in the first, and an empty seat there is usually the one it has just got out of: on ksamp.gg
-    /// on 2026-11-30 a kitten walked across Purrpose One to its other MediumCapsuleA, climbed in and
-    /// was back in the capsule it had left.</para>
-    /// </summary>
-    private static bool BeforeAddCrew(Vehicle __instance, KeyHash kittenHash, ref CrewSeatResult __result)
-    {
-        try
-        {
-            if (_boardingSeat is not { } wanted) return true;
-            bool aboard = false;
-            foreach (IVASeat seat in __instance.Parts.Modules.Get<IVASeat>())
-            {
-                if (seat.AssignedKittenHash == kittenHash) return true;
-                aboard |= ReferenceEquals(seat, wanted);
-            }
-            if (!aboard) return true;
-            __result = wanted.AssignedKittenHash != KeyHash.Zero
-                ? CrewSeatResult.SeatTaken
-                : Vehicle.SetSeatCrew(wanted, kittenHash, __instance.Id, __instance.HasLaunched);
-            return false;
-        }
-        catch (Exception e)
-        {
-            Complain("seating a kitten behind the hatch it climbed in by", e);
-            return true;
-        }
-    }
-
-    // ---------------------------------------------------------------- end of TEMPORARY: KSA boarding workaround
-
     // Shown on a craft this game may not empty? Then not shown. The refusal still stands behind it;
     // this is only so nobody presses a button that was never going to work.
     private static bool BeforeHatchMenu(Vehicle vehicle, ref bool __result)
@@ -1770,14 +1607,8 @@ internal static class Hooks
         Universe.SetSimulationSpeed(named);
         Universe.DestroyVehicleFromEvent(v, e);
         failed.Apply(v);
-        // TEMPORARY: KSA transfer planner workaround -- remove these three with it (see Planner.cs).
-        v.System.Deregister(v);
-        v.System.Rename(v, v.Id);
-        v.System.DestroyAllVehicles();
         Program.ControlledVehicle = v;
         kitten.BoardVehicle(v, door);
-        // TEMPORARY: KSA boarding workaround -- remove with it (see the banner above BeforeAddCrew).
-        v.AddCrew(KeyHash.Zero, "", "");
         EVADoor.PerformEvaForSeat(v, seat);
     }
 }

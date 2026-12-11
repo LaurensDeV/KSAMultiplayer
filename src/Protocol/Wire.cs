@@ -248,8 +248,12 @@ public static class Wire
     ///
     /// <para>44 is the <see cref="CrewList"/>, a blob of a seventh kind. A game of 43 keeps no other
     /// player's crew in its roster, and its save hands the world back with their craft empty.</para>
+    ///
+    /// <para>45 is KSA 2026.12.7.6067, as 21 was 5801: a craft definition now carries whether its
+    /// mission was edited and corrects itself, and which mission step a burn belongs to and whether
+    /// it is uploaded. A game of 44 is on an older KSA and drops them.</para>
     /// </summary>
-    public const ushort Version = 44;
+    public const ushort Version = 45;
 
     /// <summary>
     /// The owner of a craft kept for a player who has just left, until they come back or it lapses.

@@ -1721,42 +1721,11 @@ for, in `docs/LIVE-CHECKS.md`.
   seconds after joining a world holding a docked station. A finalizer forecasts nothing for that
   frame, marks the craft's circuits dirty so KSA lists them again, and logs the craft once. Built;
   not seen in a game, since nothing here makes a craft get into that state.
-- **A kitten seated behind the hatch it boarded by.** TEMPORARY: KSA boarding workaround, to come
-  out when KSA fixes it (reported 2026-11-30; the banner in `Hooks.cs` says how to tell and what to
-  remove). A bug in KSA 2026.11.25.5949, not the mod's:
-  `KittenEva.BoardVehicle` hands `Vehicle.AddCrew` the hatch's seat as a part template id and a
-  seat id, and `AddCrew` takes the first seat in the craft that matches. On `ksamp.gg` on
-  2026-11-30 a kitten crossed Purrpose One, which has two `MediumCapsuleA`s docked, boarded the
-  second and was back in the seat it had left in the first, alone on the server. A prefix seats it
-  in the hatch's own seat while `BoardVehicle` runs, and leaves every other `AddCrew` to KSA. Seen
-  in a game alone on 2026-11-30 with the report's two saves: Hepuff boarding at the Rocket's hatch
-  sits in the Rocket's pod in both, where unmodded KSA seats them in the Gemini7's or refuses. Not
-  yet seen on a server.
 - **Craft nobody owns that leave at once.** A world being unloaded loses most of what nobody owns
   in one frame, and those are not said gone. A breakup does too, and leaves its pieces here under
   the name of what came apart, so a craft with a piece `<name>_…` still here is not counted: a cube
   coming apart in a pile of old wreckage was read as an unload three times in a second on
   `ksamp.gg`, and every other world kept the pieces. Built; not seen in a game.
-- **The transfer planner, kept on its craft while craft come and go.**
-  TEMPORARY: KSA transfer planner workaround, to be deleted when KSA is fixed: the banner atop
-  `src/Mod/Planner.cs` says how to tell, and lists every piece. A bug in KSA itself, reported to
-  RocketWerkz on 2026-11-28: the planner holds its source and destination as slots in the system's
-  lookup, which takes a craft out by moving the last one into its slot, and works out its porkchop
-  on pool threads that walk bodies' children while the main thread changes them. Unmodded KSA
-  2026.11.25.5949 crashes the same way on `duplicate Rocket Copy`, `control Copy`, the planner open,
-  `destroy Rocket`. A game alone rarely does that; in a server every sweep, removal and departure
-  does, and it ended one player's game five times in a day on 2026-11-28. `Planner` points the
-  planner again at the objects it held after every `CelestialSystem.Deregister` and `Rename`, lets
-  it go before `DestroyAllVehicles`, and stops a calculation under way before a body's children
-  change: a craft built here, and one this game moves round another body (`Planner.BeforeMoving`,
-  before every `Teleport`, `TeleportToLocation` and `SetFlightPlan` the mod makes), since KSA moves
-  it between the two bodies' children there and then; another player's craft reaching the Moon
-  did that six times in the week's logs. Seen with two games: Alpha's craft put round Luna with Bravo's
-  planner open, and Bravo's copy followed it there and played on. Not seen: a porkchop under way
-  at that moment, which the bridge cannot start. Seen on 2026-11-28, offline: the steps above no longer crash, the planner keeps Copy as
-  its source, and destroying its destination puts it on the first body in the list. Not seen:
-  stopping a porkchop under way, which needs a craft to come or go in the seconds it is worked out.
-
 - **A player's craft that only their game built, kept.** The server's half is in its tests: a save
   lacking a craft leaves its definition for a game joining later (`SaveTests`), a save lacking what
   is kept for a player who left is not the world until it is nobody's, and over a simulated home line
@@ -1869,7 +1838,27 @@ for, in `docs/LIVE-CHECKS.md`.
   for long enough to see whether the place it is held drifts against the ground; and the tag's
   line was read off the bridge, since a capture hides the interface. A craft in orbit is not held,
   and goes round with nobody at the controls.
-- **KSA `2026.11.25.5949`.** The server holds players to it. Every patch target and private field
+- **KSA `2026.12.7.6067`.** The server holds players to it, and the protocol moved to 45 with it.
+  Every patch target the mod reaches still resolves. What moved:
+  - **KSA counts launchpads, and throws past six.** The extra pads ended every game while its
+    first planet renderer was built, before a window was drawn; the ground clutter's circles are
+    now worked out in place of KSA's (see "Grass and rocks kept off the extra launchpads").
+  - **The gauges ask `GaugeCanvas.IsVisibleInAll`** which craft is flown, where they asked
+    `IsContextVisible`, so that is where a spectator's craft is swapped in. Not looked at.
+  - **A craft out of signal has less than full control** while its control state is healthy, and
+    is said to have no signal rather than given an enum's name.
+  - **KSA fixed both bugs two workarounds were for**: boarding seats a kitten in the hatch's own
+    seat, and the transfer planner holds bodies by hash and its workers read a copy-on-write list
+    of children. Both workarounds are gone. Unseen: the planner's crash steps in a game since.
+  - **A craft definition carries more of its mission** (`Edited`, `CorrectAutomatically`, and a
+    burn's `VehicleMissionStep` and `NotUploaded`). Nothing in a save's own format moved, so the
+    worlds the server carries are still those of 5801.
+
+  StarMap 0.5.4 starts on 6067; 0.5.3 was not seen to, the crash above hiding whether it can. With
+  0.5.4 both games joined, neither logged a warning, and `tools/breakup.sh` held every claim, nine
+  craft in both worlds with no piece invented, owned twice or of other parts. Plumes, the gauges
+  while watching and the server rows in KSA's configuration were not looked at.
+- **KSA `2026.11.25.5949`.** The server held players to it. Every patch target and private field
   the mod reaches has the signature it had on 5901, and `PrepareWorker` and the exhaust hooks are as
   they were. Three things did move:
   - **A rocket has several cores.** A puppet's plume takes its conditions from the nozzle's own
