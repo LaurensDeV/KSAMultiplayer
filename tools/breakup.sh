@@ -161,6 +161,9 @@ print(best["id"] if best else "")
     fi
     echo "  A takes $flown"
     call A goto "{\"craft\":\"$flown\"}" >/dev/null
+    # A craft nobody holds is claimed only once it has been flown for WatchToTakeSeconds (3 s), and
+    # one staged before that is nobody's: the other game wrecks it on its own and claims it gone.
+    sleep 4
     # Lit and staged over and over. Each stage dropped is a craft of its own and what falls back on
     # the site breaks up, which is the cheapest breakup that wants no hand on the stick.
     call A engine '{"on":true,"throttle":1}' >/dev/null || true
