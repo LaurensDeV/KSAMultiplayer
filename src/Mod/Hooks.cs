@@ -43,8 +43,8 @@ namespace KSAMultiplayer;
 /// Multiplayer window comes before KSA's configuration and its welcome.</item>
 /// <item><see cref="Universe.SetupRenderData"/>, the last moment the ground at a launch site can be
 /// levelled and still be the ground every reader of it sees, and
-/// <c>GroundClutterPlacementData.PopulateLaunchPadExclusionZones</c> after, which keeps grass and
-/// rocks off whole launch complexes rather than off four single pads. <see cref="Pads"/> says
+/// <c>GroundClutterPlacementData.PopulateLaunchPadExclusionZones</c>, in place of KSA's, which keeps
+/// grass and rocks off whole launch complexes rather than off six single pads. <see cref="Pads"/> says
 /// why.</item>
 /// <item><see cref="UncompressedSave.Load"/>, which the save window, the terminal and every tool
 /// load a save through, and <see cref="GameSaves.Toggle"/>, which opens that window: in a server a
@@ -98,9 +98,9 @@ internal static class Hooks
             // at it. This one is earlier still -- see Pads.Level.
             Patch(AccessTools.Method(typeof(Universe), nameof(Universe.SetupRenderData)), nameof(BeforeRenderData),
                   "the extra launchpads stand out on the slope at the edge of the site's levelled ground");
-            PatchAfter(AccessTools.Method(typeof(GroundClutterPlacementData), "PopulateLaunchPadExclusionZones"),
-                       nameof(AfterExclusionZones),
-                  "grass and rocks grow through the extra launchpads");
+            Patch(AccessTools.Method(typeof(GroundClutterPlacementData), "PopulateLaunchPadExclusionZones"),
+                  nameof(InsteadOfExclusionZones),
+                  "the game ends as it starts, on KSA counting the extra launchpads as launch sites");
         }
         catch (Exception e)
         {
@@ -506,28 +506,33 @@ internal static class Hooks
         AccessTools.Field(typeof(GroundClutterPlacementData), "_celestial");
 
     /// <summary>
-    /// The four circles of ground KSA keeps clear of grass and rocks, spent on whole launch
-    /// complexes rather than on four single pads: <see cref="Pads.Clearings"/> says why one does for
-    /// eight. Written over KSA's own answer rather than added to it, there being no room to add.
+    /// The six circles of ground KSA keeps clear of grass and rocks, spent on whole launch
+    /// complexes rather than on six single pads: <see cref="Pads.Clearings"/> says why one does for
+    /// eight. In place of KSA's own, which throws on a seventh pad in a body's list and so ends the
+    /// game while it builds its first renderer; a failure here leaves no circles rather than that.
     /// </summary>
-    private static void AfterExclusionZones(GroundClutterPlacementData __instance,
-                                            ref GroundClutterGpuResources.ExclusionZoneArray __0)
+    private static bool InsteadOfExclusionZones(GroundClutterPlacementData __instance,
+                                                ref GroundClutterGpuResources.ExclusionZoneArray __0)
     {
+        int i = 0;
         try
         {
-            if (ClutterBody?.GetValue(__instance) is not Celestial celestial) return;
-            int i = 0;
+            if (ClutterBody?.GetValue(__instance) is not Celestial celestial) return false;
             foreach ((double3 where, double angle) in Pads.Clearings(celestial))
             {
                 if (i >= ClutterCubeCellGrid.MAX_LAUNCH_PAD_EXCLUSION_ZONES) break;
                 __0[i++] = new float4(float3.Pack(where), (float)angle);
             }
-            for (; i < ClutterCubeCellGrid.MAX_LAUNCH_PAD_EXCLUSION_ZONES; i++) __0[i] = float4.Zero;
         }
         catch (Exception e)
         {
             Complain("keeping ground clutter off the extra launchpads", e);
         }
+        finally
+        {
+            for (; i < ClutterCubeCellGrid.MAX_LAUNCH_PAD_EXCLUSION_ZONES; i++) __0[i] = float4.Zero;
+        }
+        return false;
     }
 
     // A workaround for a bug in KSA 2026.11.16.5901, to come out when KSA fixes it: the manifest

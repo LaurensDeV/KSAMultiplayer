@@ -1944,19 +1944,19 @@ for, in `docs/LIVE-CHECKS.md`.
   0.41 game, rejoining ksamp.gg after it moved to 41, logged `the server speaks protocol 41 and this
   mod speaks 40` ten times while its window said `connecting...` and went back to CONNECT. Compiled;
   not seen in a game, and a game only shows it once both ends are past this release.
-- **Grass and rocks kept off the extra launchpads.** KSA keeps four circles of ground clear of
+- **Grass and rocks kept off the extra launchpads.** KSA keeps six circles of ground clear of
   ground clutter for a whole planet -- the cap is in the clutter compute shader as much as in the
-  struct handed to it, so a mod cannot raise it -- and spends one on each of the first four
-  launchpads in the celestial's list. Earth ships five launch sites, so the fifth grows grass
-  through its concrete in a game with no mods at all, and the pads added here never stood a chance.
-  A postfix now spends those four on whole complexes instead: one circle of the ring plus a pad's
-  clearance, which is not an approximation of the eight it replaces but exactly their union, since a
-  ring pad's own circle already reaches past the site's centre. Four sites are covered and the fifth
-  is no worse off than the game leaves it. The pads also have to exist before KSA asks, which is why
-  they are laid out from the same early hook and not only on the frame: KSA decides it while the
-  world is still loading, so on the frame they were never in the list it walked. **Not looked
-  for.** The pads are clear of scrub in every picture taken since, but nobody has stood at the
-  fifth site, and there is no before to compare against.
+  struct handed to it, so a mod cannot raise it -- and spends one on each launchpad in the
+  celestial's list. Since 2026.12.7.6067 it throws on a seventh, while building the first planet
+  renderer, so the pads added here end the game before its window opens unless KSA's count is
+  replaced. A prefix does that, and spends the six on whole complexes instead: one circle of the
+  ring plus a pad's clearance, which is not an approximation of the eight it replaces but exactly
+  their union, since a ring pad's own circle already reaches past the site's centre. Earth's six
+  sites are all covered. The pads also have to exist before KSA asks, which is why they are laid
+  out from the same early hook and not only on the frame: KSA decides it while the world is still
+  loading, so on the frame they were never in the list it walked. **Not looked for.** The pads were
+  clear of scrub in every picture taken on the four-circle builds, but nobody has stood at every
+  site, and there is no before to compare against.
 - **The keepalive under a real stall.** Driven over loopback by stopping a client's `Update` and
   putting the clock forward: two minutes of a frozen frame loop keeps its place, ten and a third
   minutes let it go. On `ksamp.gg` it held a game through stalls of 51 s and 95 s, and the game

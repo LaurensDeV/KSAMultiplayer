@@ -397,11 +397,10 @@ internal static class Pads
     /// The ground to keep ground clutter off at each of this celestial's launch sites: one circle
     /// around the whole complex rather than one around every pad, as a direction and an angle.
     ///
-    /// <para>KSA keeps four of these for a whole planet -- <c>MAX_LAUNCH_PAD_EXCLUSION_ZONES</c>, in
-    /// the clutter compute shader as much as in the struct handed to it -- and spends one on each of
-    /// the first four launchpads in the celestial's list. Earth ships five launch sites, so the
-    /// fifth has grass growing through it in a game with no mods at all, and the pads this mod adds
-    /// never stood a chance. One circle per site is not an approximation of the eight it stands in
+    /// <para>KSA keeps six of these for a whole planet -- <c>MAX_LAUNCH_PAD_EXCLUSION_ZONES</c>, in
+    /// the clutter compute shader as much as in the struct handed to it -- and spends one on each
+    /// launchpad in the celestial's list, throwing on a seventh. Earth ships six launch sites, so
+    /// the pads this mod adds would end the game, and could never all have had one. One circle per site is not an approximation of the eight it stands in
     /// for: a ring pad's own circle already reaches past the site's centre, so the eight together
     /// are exactly a circle of the ring plus a pad's clearance, which is what this gives.</para>
     /// </summary>
