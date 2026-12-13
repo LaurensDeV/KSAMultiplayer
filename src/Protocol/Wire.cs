@@ -252,8 +252,12 @@ public static class Wire
     /// <para>45 is KSA 2026.12.7.6067, as 21 was 5801: a craft definition now carries whether its
     /// mission was edited and corrects itself, and which mission step a burn belongs to and whether
     /// it is uploaded. A game of 44 is on an older KSA and drops them.</para>
+    ///
+    /// <para>46 is a <see cref="NoWorld"/> that holds its sender off being asked for a save for
+    /// 30 s, from a game that takes a craft lost inside a body out of its world rather than refuse
+    /// every save while it is there. A game of 45 refuses while any copy is lost in it.</para>
     /// </summary>
-    public const ushort Version = 45;
+    public const ushort Version = 46;
 
     /// <summary>
     /// The owner of a craft kept for a player who has just left, until they come back or it lapses.
