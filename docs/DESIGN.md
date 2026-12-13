@@ -514,7 +514,12 @@ name, and a lost Sun is logged, told to the server and shown to the player once.
      says it is, and a game handed a world holding one aborts on its first physics step with
      "cannot construct a UniverseTime from NaN". Finite is not enough -- the centre of the Earth is
      a finite place to be. Nor is such a world handed over: the game asked for it says no and names
-     the craft, and the server asks somebody else rather than keeping a world nobody can open. A craft whose parts change, as one that stages does, is described again. A craft taken back whose
+     the craft, and the server asks somebody else rather than keeping a world nobody can open; a game
+     that said no is not asked again for 30 s, and its reason is said in the chat once in five
+     minutes. KSA misses the impact that would destroy such a craft at warp, so once a second a game
+     takes what it finds there out of its world, bar what its player flies: its own as though struck,
+     with the others told it is gone, and another player's copy from this world alone, built again
+     only from a word its owner wrote after (`TakeOutTheLost`). Untried in a game. A craft whose parts change, as one that stages does, is described again. A craft taken back whose
      definition the server holds is this game's, and which has not changed shape since, is not:
      every game built it from that, and a station handed back and forth was otherwise sent whole,
      160 to 240 KB, on each return and built again in every game. Nor is new debris described twice:
@@ -566,6 +571,9 @@ name, and a lost Sun is logged, told to the server and shown to the player once.
      twice a second for ten minutes in a game some seconds off the newest word, each put-on taking
      it out of the physics it went straight back into. A copy put on and found no nearer by half,
      three times running, is put on less and less often, at most every 8 s, and that is logged once.
+     A coasting copy over 1.5 m out is backed off the same way (`CoastingBackOff`): on `ksamp.gg`
+     one stood 3.7 m off after every put-on and was put on twice a second for sixteen minutes.
+     Untried in a game, and why it stood off by the same distance each time is not known.
      Seen in two games 2.5 s from the server each way, which left the watcher's world 20 s behind
      its owner's, through a 70 s burn of the 89-part Rocket: the copy stood 480 m from its owner's
      craft at the median and the watcher logged 15 put-ons, where the build before stood it 2,460 m

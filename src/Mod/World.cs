@@ -77,6 +77,22 @@ internal static class World
 
     public static double Universe => KSA.Universe.GetElapsedSeconds();
 
+    /// <summary>
+    /// This world's time to give a craft a new orbit at. KSA's own and not seconds as a double: at
+    /// 1.1e7 s a double is 2 ns coarse, and an orbit even a nanosecond older than the craft's origin
+    /// is refused (PhysicsStates.TryUpdateKinematicOrigin) and the craft left where it was, which
+    /// players' KSA logs said about once a session.
+    /// </summary>
+    private static UniverseTime NowFor(Vehicle v) => NotJustBefore(KSA.Universe.GetElapsedTime(), v);
+
+    // The craft's own origin, where a time is behind it by no more than rounding: a microsecond is
+    // millimetres in orbit, and further behind than that is a placement of another kind.
+    private static UniverseTime NotJustBefore(UniverseTime at, Vehicle v)
+    {
+        UniverseTime origin = v.GetPhysicsStatesMutable().Origin.Time;
+        return origin > at && (origin - at).Seconds() < 1e-6 ? origin : at;
+    }
+
     public static double Speed => KSA.Universe.SimulationSpeed;
 
     /// <summary>
@@ -386,15 +402,17 @@ internal static class World
     /// where it says it is: a game handed a world holding one aborts on its first physics step. A
     /// world with any of these in it is not fit to give to anybody.</para>
     /// </summary>
-    public static List<string> LostCraft()
+    public static List<string> LostCraft() => [.. LostVehicles().Select(v => v.Id)];
+
+    public static List<Vehicle> LostVehicles()
     {
-        List<string> lost = [];
+        List<Vehicle> lost = [];
         try
         {
             foreach (Vehicle v in Vehicles())
             {
                 if (!IsAlive(v) || v.Parent is not Astronomical body || v.Parent is not IPosition at || body.MeanRadius <= 0.0) continue;
-                if (Vec(v.GetPositionEcl() - at.GetPositionEcl()) < body.MeanRadius * HalfWayIn) lost.Add(v.Id);
+                if (Vec(v.GetPositionEcl() - at.GetPositionEcl()) < body.MeanRadius * HalfWayIn) lost.Add(v);
             }
         }
         catch (Exception e)
@@ -1229,7 +1247,7 @@ internal static class World
         double origin = v.GetPhysicsStatesMutable().Origin.Time.Seconds();
         double ahead = Math.Max(0.0, Math.Min(origin, Universe) - epoch);
         double3 positionCci = D(s.PositionCci) + (D(s.VelocityCci) * ahead);
-        Orbit orbit = Orbit.CreateFromStateCci(body, new UniverseTime(epoch + ahead), positionCci, D(s.VelocityCci), v.OrbitColor);
+        Orbit orbit = Orbit.CreateFromStateCci(body, NotJustBefore(new UniverseTime(epoch + ahead), v), positionCci, D(s.VelocityCci), v.OrbitColor);
         v.SetFlightPlan(new FlightPlan(orbit, KeyHash.Make(v.Id.AsSpan())));
         return true;
     }
@@ -1595,7 +1613,7 @@ internal static class World
             // dropping the last metre onto its pad, carried eleven seconds on put the copy 642 m
             // under it; what such a craft does next is the next word's to say.
             if (UnderTheGround(body, now.PositionCci)) return false;
-            Orbit orbit = Orbit.CreateFromStateCci(body, new UniverseTime(Universe), now.PositionCci, now.VelocityCci, v.OrbitColor);
+            Orbit orbit = Orbit.CreateFromStateCci(body, NowFor(v), now.PositionCci, now.VelocityCci, v.OrbitColor);
             // Refused rather than thrown when the trajectory cannot be worked out, so this is asked
             // again rather than taken as done.
             v.Teleport(orbit, null, null);
@@ -1937,7 +1955,7 @@ internal static class World
             }
             PhysicsStates.GetStatesCci(in states.Origin, in states.Kinematic, out double3 positionCci, out double3 velocityCci, out _);
             double3 out_ = PortAt(other, port) - other.GetPositionCce() + (Facing(other, port) * metres);
-            Orbit orbit = Orbit.CreateFromStateCci(body, new UniverseTime(Universe), positionCci + out_.Transform(body.GetCce2Cci()), velocityCci, v.OrbitColor);
+            Orbit orbit = Orbit.CreateFromStateCci(body, NowFor(v), positionCci + out_.Transform(body.GetCce2Cci()), velocityCci, v.OrbitColor);
             v.Teleport(orbit, null, null);
             v.UpdatePerFrameData();
             return null;
@@ -2026,7 +2044,7 @@ internal static class World
             }
             PhysicsStates.GetStatesCci(in states.Origin, in states.Kinematic, out double3 positionCci, out double3 velocityCci, out _);
             double3 further = positionCci * (metres / Vec(positionCci));
-            Orbit orbit = Orbit.CreateFromStateCci(body, new UniverseTime(Universe), positionCci + further, velocityCci, v.OrbitColor);
+            Orbit orbit = Orbit.CreateFromStateCci(body, NowFor(v), positionCci + further, velocityCci, v.OrbitColor);
             v.Teleport(orbit, null, null);
             v.UpdatePerFrameData();
             return null;
@@ -2050,7 +2068,7 @@ internal static class World
         // Straight from the state, the way the Set Orbit window builds one: a circular orbit needs
         // only a radius and the speed that holds it there.
         double speed = Math.Sqrt(body.Mass * KSA.Constants.GRAVITATIONAL_CONSTANT / radius);
-        Orbit orbit = Orbit.CreateFromStateCci(body, new UniverseTime(Universe), new double3(radius, 0.0, 0.0),
+        Orbit orbit = Orbit.CreateFromStateCci(body, NowFor(v), new double3(radius, 0.0, 0.0),
                                                new double3(0.0, speed, 0.0), v.OrbitColor);
         v.Teleport(orbit, null, null);
         v.UpdatePerFrameData();

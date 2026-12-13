@@ -1621,3 +1621,35 @@ the new one. An `Op` is now said until the game says it back, the game answers f
 once it is on disk, and the old hash goes only then. `Wire.Version` is 27.
 
 Tested over loopback; the mod's side built and not started in a game.
+
+## 2026-12-12 -- 171 refused saves in 18 s, and a copy put on its orbit 1,856 times
+
+From the logs `ksamp.gg` kept from 2026-12-08 to 2026-12-13 (mod 0.46.0 and 0.47.0, KSA
+2026.11.25.5949 and 2026.12.7.6067). No game on 0.47.0 crashed.
+
+- **Debris lost in Luna stopped every save.** Three pieces of Aron's New Glenn Luna Mission went
+  inside Luna during a 30-45x warp at 16:48 UTC. Each game refused every save while any craft, its
+  own or a copy, was inside a body (`World.LostCraft`). The server answered each refusal by asking
+  the other game at once (`OnNoWorld`), so the two asked each other 171 times in 18 s, and each
+  refusal was a chat line to both. Soda's copies of the debris threw `Applying surface motion to a
+  single vehicle in a non-CCF frame` and `propagate a CCI origin with no orbit` every frame for
+  2.5 minutes. A refuser is now not asked for 30 s, its reason is said once, and a game takes lost
+  craft out of its world (`TakeOutTheLost`).
+- **A copy put on its owner's orbit twice a second for sixteen minutes.** Sender Bender in Aron's
+  game was 3.7 m off after every put-on, 1,856 times. Coasting copies had no back-off; burning
+  ones did. Why the distance never shrank is not known.
+- **`Attempted to update vehicle X with origin at time T with new origin at time T`**, about 45
+  times over the week, in the same millisecond as a put-on. The orbit's time was made from
+  seconds as a `double`, 2 ns coarse at 1.1e7 s, and came out a nanosecond before the craft's
+  origin, which KSA refuses (`PhysicsStates.TryUpdateKinematicOrigin`), leaving the craft where it
+  was. Taken from `Universe.GetElapsedTime()` now, never just before the craft's own.
+- **`'` opened KSA's console mid-chat.** KSA keeps its console shut only for kFS text boxes, and its
+  default key, Backslash, is the key a German keyboard types `'` and `#` with. The console toggle is
+  now refused while any ImGui text field is being typed in.
+
+Not the mod: Soda's `LayoutLimitException` (`MSG_VEHICLE_PROPS's body would be 69512 bytes`) opening
+kFS on an 857-part craft, still uncaught in 6067; a KittenEngineerRedux `IndexOutOfRangeException` in
+his solo game; JC's `VK_ERROR_UNKNOWN` at startup; SirAbgehoben's 0.46.0 on 6067 dying on `More launch
+sites than allocated for`, which 0.47.0 fixed.
+
+Server tested over loopback; the mod's side built and not started in a game.

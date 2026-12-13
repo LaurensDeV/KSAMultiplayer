@@ -83,6 +83,13 @@ internal static class Sync
     private const int BurningUnsettledAfter = 3;
     private static readonly Dictionary<string, (double OutM, int Times)> Unsettled = [];
 
+    // The same for a coasting copy put on its owner's orbit and found as far off half a second
+    // later: on ksamp.gg one was 3.7 m off every time, and was put there twice a second for the
+    // sixteen minutes it was in sight.
+    private const double CoastingMostEverySeconds = 8.0;
+    private const int CoastingUnsettledAfter = 3;
+    private static readonly Dictionary<string, (double OutM, int Times)> CoastUnsettled = [];
+
     // What the pull last did to each copy, from physics, and when that was said from the frame.
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string What, double At)> PullDid = new();
     private static readonly Dictionary<string, (double At, string Said)> PullSaidAt = [];
@@ -1197,6 +1204,7 @@ internal static class Sync
         Definitions.Clear();
         Describes.Clear();
         Rebuilt.Clear();
+        LostAt.Clear();
         Deferred.Clear();
         Rebuilding.Clear();
         Unpulled.Clear();
@@ -1212,6 +1220,7 @@ internal static class Sync
         // whether this game is in a shared world or its own again.
         PlacedAt.Clear();
         Unsettled.Clear();
+        CoastUnsettled.Clear();
         Engines.Clear();
         Silent.Clear();
         Unheards.Clear();
@@ -1648,6 +1657,63 @@ internal static class Sync
         _watch = new Watching(v, key, view) { Pilot = pilot };
     }
 
+    // A craft and everything this game keeps of it, taken out of this world.
+    private static void TakeOut(Dictionary<string, Vehicle> here, Vehicle v, string key)
+    {
+        Owned.Remove(key);
+        Puppets.Remove(v);
+        Built.Remove(key);
+        MadeHere.Remove(v);
+        Renamed.Remove(v);
+        Engines.Remove(v);
+        Definitions.Remove(key);
+        Deferred.Remove(key);
+        Describes.Remove(key);
+        PlacedAt.Remove(key);
+        Unsettled.Remove(key);
+        CoastUnsettled.Remove(key);
+        Seen.Remove(v);
+        if (_claimed == key) _claimed = "";
+        here.Remove(key);
+        Later(v);
+    }
+
+    /// <summary>
+    /// What KSA has lost inside a body taken out of this world, bar what this player flies. KSA
+    /// misses the impact that would have destroyed a craft at warp, and a world holding one is no
+    /// save to hand anybody: on ksamp.gg three pieces of debris in Luna had both games refuse every
+    /// save for five minutes, and the copies of them in the other game threw two errors a frame.
+    /// One of this player's own is gone, as it would have been had KSA struck it, and the other
+    /// games are told; another player's copy goes from here alone, and is built again from its
+    /// owner's next word if their game still has it somewhere it can be.
+    /// </summary>
+    private static void TakeOutTheLost(Client c, Dictionary<string, Vehicle> here, Vehicle? flown)
+    {
+        double now = Wall();
+        if (now - _lostLookedAt < LostLookEverySeconds) return;
+        _lostLookedAt = now;
+        foreach (Vehicle v in World.LostVehicles())
+        {
+            if (ReferenceEquals(v, flown) || ToRemove.Contains(v)) continue;
+            string key = KeyOf(v);
+            bool mine = c.Owns(key);
+            if (mine) c.SayGone(key);
+            Log.Info(mine
+                ? $"{key} is inside {World.BodyOf(v)}, where KSA lost it: taken away as though it had struck it, and the others told it is gone"
+                : $"{key} is inside {World.BodyOf(v)} in this game: taken out of it, to be built again from its owner's word");
+            if (mine) Say($"{key} was lost inside {World.BodyOf(v)} and is gone");
+            else LostAt[key] = c.TrackOf(key).Newest?.Universe ?? double.PositiveInfinity;
+            TakeOut(here, v, key);
+        }
+    }
+
+    private const double LostLookEverySeconds = 1.0;
+    private static double _lostLookedAt = double.NegativeInfinity;
+
+    // Another player's craft taken out for being lost here, and the time of its owner's newest word
+    // then: built again only from a word written since, or it is built where it was lost from.
+    private static readonly Dictionary<string, double> LostAt = [];
+
     /// <summary>
     /// The world swept by the server: every craft matching <paramref name="like"/> taken away, or
     /// only the debris among them, bar what anybody is flying and what is protected.
@@ -1672,21 +1738,7 @@ internal static class Sync
             // The server drops a craft by name only for a clear, which names what goes; a debris
             // sweep is the games' to tell, so what is this game's own it says is gone.
             if (debris && c.OwnerOf(key) == c.Id) c.SayGone(key);
-            Owned.Remove(key);
-            Puppets.Remove(v);
-            Built.Remove(key);
-            MadeHere.Remove(v);
-            Renamed.Remove(v);
-            Engines.Remove(v);
-            Definitions.Remove(key);
-            Deferred.Remove(key);
-            Describes.Remove(key);
-            PlacedAt.Remove(key);
-            Unsettled.Remove(key);
-            Seen.Remove(v);
-            if (_claimed == key) _claimed = "";
-            here.Remove(key);
-            Later(v);
+            TakeOut(here, v, key);
             gone++;
         }
         // Whatever was swept, and even if this game held none of it: what the craft left behind
@@ -2641,6 +2693,7 @@ internal static class Sync
         // never heard of it: this world is the one that knows what is in it.
         while (c.Swept.TryDequeue(out Sweep? sweep)) SweepOut(c, here, flown, sweep.Like, debris: false, sweep.Spared);
         while (c.SweptDebris.TryDequeue(out string? like)) SweepOut(c, here, flown, like, debris: true, NoneSpared);
+        TakeOutTheLost(c, here, flown);
         // Handed over by its pilot, who has been told the server agreed: the controls are taken here
         // rather than left for the camera to notice, since the player asked for nothing and is
         // only looking at it.
@@ -3382,6 +3435,11 @@ internal static class Sync
                 if (track.Newest is not null && Definitions.ContainsKey(key) && WaitsForItsHull(key, here, now)) continue;
                 // One a frame: each is a craft built.
                 if (builtOne || track.Newest is null || !Definitions.TryGetValue(key, out byte[]? definition)) continue;
+                if (LostAt.TryGetValue(key, out double lostAt))
+                {
+                    if (track.Newest.Universe <= lostAt) continue;
+                    LostAt.Remove(key);
+                }
                 // And one every few seconds per name, however often it goes. The last limit only
                 // caught a craft that was still standing here, and these are not: each copy is
                 // dropped in, explodes at once, and the next definition finds nothing standing and
@@ -3458,7 +3516,7 @@ internal static class Sync
                     bool putBack = PutBack.TryRemove(key, out _);
                     if (outM > CoastingFarM || putBack || (due && ((UnderWay.Remove(key) && outM >= CoastingLeastM) || outM > CoastingOutM)))
                     {
-                        PlacedAt[key] = now + CoastingEverySeconds;
+                        PlacedAt[key] = now + CoastingEverySeconds + CoastingBackOff(key, outM);
                         ToOrbit[key] = (v, said, outM);
                     }
                 }
@@ -3468,6 +3526,7 @@ internal static class Sync
             // then, which is where the push has got it to.
             else if (track.Newest is { } burning && (burning.Flags & (Wire.StateFlags.Rails | Wire.StateFlags.Landed)) == 0 && !World.UnderWay(v))
             {
+                CoastUnsettled.Remove(key);
                 ArmUnderWay(key, lit, now);
                 SayWhatThePullDid(key, v, now);
                 // Against where its owner has it at this world's time, with its engine's push
@@ -3499,6 +3558,7 @@ internal static class Sync
             }
             else
             {
+                CoastUnsettled.Remove(key);
                 ArmUnderWay(key, lit, now);
                 if (track.Newest is { } moving && (moving.Flags & (Wire.StateFlags.Rails | Wire.StateFlags.Landed)) == 0) SayWhatThePullDid(key, v, now);
             }
@@ -3559,6 +3619,27 @@ internal static class Sync
     {
         if (!OffRailsSince.TryGetValue(key, out double since)) OffRailsSince[key] = since = now;
         if (lit || now - since >= UnderWayAtLeastSeconds) UnderWay.Add(key);
+    }
+
+    /// <summary>
+    /// How much later than usual a coasting copy far off its owner's orbit is looked at again: none
+    /// while each placement brings it at least half way in, more and more once it has been put there
+    /// <see cref="CoastingUnsettledAfter"/> times in a row and is as far off each time.
+    /// </summary>
+    private static double CoastingBackOff(string key, double outM)
+    {
+        if (outM <= CoastingFarM)
+        {
+            CoastUnsettled.Remove(key);
+            return 0.0;
+        }
+        int times = CoastUnsettled.TryGetValue(key, out var was) && outM > was.OutM * 0.5 ? was.Times + 1 : 0;
+        CoastUnsettled[key] = (outM, times);
+        if (times < CoastingUnsettledAfter) return 0.0;
+        if (times == CoastingUnsettledAfter) Log.Info($"{key} was put on its owner's orbit {times} times and is as far off each time ({outM:0.0} m): put there every {CoastingMostEverySeconds:0} s at most until it settles");
+        // Measured from when a far copy is looked at again, which is CoastingFarEverySeconds on.
+        double every = Math.Min(CoastingMostEverySeconds, CoastingFarEverySeconds * Math.Pow(2.0, times - CoastingUnsettledAfter + 1));
+        return every - CoastingFarEverySeconds;
     }
 
     // While its owner pushes it: whether the pull reached it, and whether it is on rails here. A copy
