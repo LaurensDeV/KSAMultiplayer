@@ -256,6 +256,9 @@ internal static class Hooks
             Patch(AccessTools.Method(typeof(InputEvents.SimSpeedData), nameof(InputEvents.SimSpeedData.Apply)),
                   nameof(BeforePlayerSpeed),
                   "a speed another mod sets is put to the room as though this player had asked for it");
+            Patch(AccessTools.Method(typeof(Brutal.ImGuiApi.Abstractions.ConsoleWindow), nameof(Brutal.ImGuiApi.Abstractions.ConsoleWindow.HandleInputAction)),
+                  nameof(BeforeConsoleAction),
+                  "a player whose console key types a character, as ' does on a German keyboard, opens KSA's console typing it in chat");
             Patch(AccessTools.Method(typeof(Universe), nameof(Universe.IncreaseSimulationSpeed)), nameof(BeforeFaster),
                   "a warp key steps from this world's speed rather than the shared one");
             Patch(AccessTools.Method(typeof(Universe), nameof(Universe.DecreaseSimulationSpeed)), nameof(BeforeSlower),
@@ -1396,6 +1399,17 @@ internal static class Hooks
     // The warp keys, by which way they point: the speed the game works these out from is this
     // world's, nudged off the round number to hold the server's clock, and a step from there is a
     // step from the wrong rung.
+    // KSA holds its console shut only while a kFS text box is typed in. Its default key is the one
+    // a German keyboard types ' and # with, so "what's up" in the chat opened the console, which
+    // then took every key after it.
+    private static bool BeforeConsoleAction(Brutal.ImGuiApi.Abstractions.ConsoleWindow __instance,
+                                            Brutal.ImGuiApi.Abstractions.ConsoleWindow.Actions action, ref bool __result)
+    {
+        if (action != Brutal.ImGuiApi.Abstractions.ConsoleWindow.Actions.Toggle || __instance.IsOpen || !ImGui.GetIO().WantTextInput) return true;
+        __result = false;
+        return false;
+    }
+
     private static bool BeforeFaster() => !Step(1);
 
     private static bool BeforeSlower() => !Step(-1);
