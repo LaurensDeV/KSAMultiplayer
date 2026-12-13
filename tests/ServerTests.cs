@@ -2176,6 +2176,54 @@ public class ServerTests
         rig.Until(() => rig.Server.HasWorld, what: "Bob's world");
     }
 
+    /// <summary>
+    /// Two games that will not hand over a world are each asked once, and each said once, rather
+    /// than asked of each other as fast as the wire goes.
+    /// </summary>
+    [Fact]
+    public void TwoGamesThatWillNotHandOverAWorldAreNotAskedOfEachOtherOverAndOver()
+    {
+        using Rig rig = new();
+        Client a = Seed(rig);
+        Client b = JoinAndLoad(rig, "Bob");
+        int asks = 0;
+        void Refuse()
+        {
+            foreach (Client c in new[] { a, b })
+            {
+                if (c.SnapshotWanted is null) continue;
+                c.SnapshotWanted = null;
+                asks++;
+                c.SayNoWorld($"Rocket {c.Id} is inside the body it belongs to");
+            }
+        }
+        rig.For(0.5);
+        (a.SnapshotWanted, b.SnapshotWanted) = (null, null);
+        a.Chat.Clear();
+
+        rig.Server.SnapshotNow();
+        double until = rig.Now() + 2.0;
+        while (rig.Now() < until)
+        {
+            Refuse();
+            rig.Tick();
+            Thread.Sleep(1);
+        }
+        Assert.Equal(2, asks);
+        Assert.Equal(2, a.Chat.Count(l => l.FromServer && l.Text.Contains("couldn't provide a save")));
+
+        // Asked again once the wait is out, and not said again for the same reason.
+        // Each step short enough for the keepalive to speak for both games.
+        for (int i = 0; i < 16; i++) rig.Skip(2.0, real: 0.15);
+        rig.Server.SnapshotNow();
+        rig.For(0.5);
+        Refuse();
+        rig.For(0.5);
+        Refuse();
+        Assert.Equal(4, asks);
+        Assert.Equal(2, a.Chat.Count(l => l.FromServer && l.Text.Contains("couldn't provide a save")));
+    }
+
     [Fact]
     public void OneNoIsEnoughToStopAWarp()
     {

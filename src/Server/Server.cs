@@ -304,6 +304,10 @@ public sealed class GameServer : IDisposable
         /// <summary>When it was first asked of the asks it has not answered, however many times it was asked since.</summary>
         public double WorldAskedSince { get; set; }
 
+        /// <summary>When its game last would not hand over a world, and why, which is not asked of it again for a while.</summary>
+        public double RefusedAt { get; set; } = double.NegativeInfinity;
+        public string RefusedWhy { get; set; } = "";
+
         /// <summary>Whether the world has been handed to this player: nobody is in a world they were never given.</summary>
         public bool WorldGiven => !Seeding && !WaitingForWorld;
 
@@ -2513,7 +2517,7 @@ public sealed class GameServer : IDisposable
     private IEnumerable<Player> Savers(byte notThisOne = 0)
     {
         double now = _clock();
-        return _players.Values.Where(p => p.Loaded && p.Id != notThisOne)
+        return _players.Values.Where(p => p.Loaded && p.Id != notThisOne && now - p.RefusedAt >= RefusedForSeconds)
             .OrderBy(p => p.Editing)
             .ThenBy(p => p.WorldAsked && now - p.WorldAskedSince > AskNextAfterSeconds)
             .ThenBy(p => p.LoadedAt);
@@ -2588,8 +2592,17 @@ public sealed class GameServer : IDisposable
     /// </summary>
     private void OnNoWorld(Player p, string why)
     {
-        Log($"{p.Name} will not hand over a world: {why}");
-        Broadcast(new Wire.Chat(0, $"{p.Name}'s game couldn't provide a save of the world: {why}"), q => q.Loaded);
+        // Said once for as long as the reason holds: two games each holding the other's craft lost
+        // in Luna refused 171 times in 18 s on ksamp.gg, and each refusal was a chat line to both.
+        double now = _clock();
+        if (why != p.RefusedWhy || now - p.RefusedAt >= RefusedSayAgainSeconds)
+        {
+            Log($"{p.Name} will not hand over a world: {why}");
+            Broadcast(new Wire.Chat(0, $"{p.Name}'s game couldn't provide a save of the world: {why}"), q => q.Loaded);
+            p.RefusedWhy = why;
+        }
+        p.RefusedAt = now;
+        p.WorldAsked = false;
         if (p.Seeding)
         {
             // Not the one whose world this becomes after all, and one of those waiting for a world
@@ -2604,6 +2617,14 @@ public sealed class GameServer : IDisposable
         }
         AskSnapshot(why, notThisOne: p.Id);
     }
+
+    // How long a game that would not hand over a world is not asked for one: what stops it is a
+    // craft lost inside a body, which stays lost until its owner's game takes it away. Asked again
+    // at once, two such games asked each other as fast as the wire carried the asks.
+    private const double RefusedForSeconds = 30.0;
+
+    // How long a refusal for the same reason goes unsaid.
+    private const double RefusedSayAgainSeconds = 300.0;
 
     // How often the room's speed is looked at again, and how far out of step it must be to move.
     /// <summary>How often the clock checks whether the whole room has run past it.</summary>
