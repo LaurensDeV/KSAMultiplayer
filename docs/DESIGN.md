@@ -1846,7 +1846,25 @@ for, in `docs/LIVE-CHECKS.md`.
   for long enough to see whether the place it is held drifts against the ground; and the tag's
   line was read off the bridge, since a capture hides the interface. A craft in orbit is not held,
   and goes round with nobody at the controls.
-- **KSA `2026.12.7.6067`.** The server holds players to it, and the protocol moved to 45 with it.
+- **KSA `2026.12.16.6121`.** The server holds players to it, and the protocol moved to 47 with it.
+  **Not flown.** One game has started on it through StarMap 0.5.4 with no warning in its log, and
+  joined a server's own empty SolLite world, which KSA 5707 wrote. No craft has been synced, handed
+  over or staged on it, and nobody has looked at the gauges, the plumes or the server rows. What
+  moved:
+  - **A burn says when word of it arrives.** KSA can hold a command for as long as its signal takes
+    to reach the craft (`SignalDelay`, off by default), so a burn in a craft definition carries
+    `UploadArrives`, `DeleteArrives` and `BeforeChange` where it carried `NotUploaded`. Nothing else
+    in a save's own format moved but the signal rules, so the worlds the server carries are still
+    those KSA 5707 wrote.
+  - **A craft out of signal takes no commands at all**: `ControlAuthority` has one `NoSignal` where
+    it had `UploadedBurnsOnly` and `AttitudeOnly`, and that is what is said to have no signal.
+  - **The gauges ask `GaugeCanvas.IsVisibleIn`** which craft is flown, where they asked
+    `IsVisibleInAll`, so that is where a spectator's craft is swapped in.
+  - **KSA stops a warp for signal**: before a hand-flown burn the craft will have no signal for, and
+    for a change to a burn that arrives after it lights. Neither is put to the server, so in a
+    shared world the warning shows and the warp runs on. The second looks at every craft in the
+    signal network, so with `SignalDelay` on it can warn a player of another player's burn.
+- **KSA `2026.12.7.6067`.** The server held players to it, and the protocol moved to 45 with it.
   Every patch target the mod reaches still resolves. What moved:
   - **KSA counts launchpads, and throws past six.** The extra pads ended every game while its
     first planet renderer was built, before a window was drawn; the ground clutter's circles are
@@ -2321,7 +2339,7 @@ for, in `docs/LIVE-CHECKS.md`.
   players who asked for it on 2026-11-30 chose, since one player's probe running down would
   otherwise stop every warp. Trusted players change them with `warpstops`, which writes the settings
   file as `set` does. A near-lethal radiation dose, which KSA also stops for, is not put to the
-  server. The alert's words are read from KSA's list of shown alerts: a prefix on
+  server, nor are the two stops for signal KSA 2026.12.16.6121 added. The alert's words are read from KSA's list of shown alerts: a prefix on
   `TimedAlert.CreateWarning` attached without a word and never ran, since the JIT writes that one
   line into each caller. Seen in two games on one machine on 2026-11-30: a 1000x warp stopped for
   both at `Hunter's suit: CO₂ Scrubber runs out in 60 min.`, an EVA kitten nobody flew, reported by

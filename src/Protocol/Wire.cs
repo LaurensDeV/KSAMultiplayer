@@ -256,8 +256,12 @@ public static class Wire
     /// <para>46 is a <see cref="NoWorld"/> that holds its sender off being asked for a save for
     /// 30 s, from a game that takes a craft lost inside a body out of its world rather than refuse
     /// every save while it is there. A game of 45 refuses while any copy is lost in it.</para>
+    ///
+    /// <para>47 is KSA 2026.12.16.6121, as 21 was 5801: a burn in a craft definition now carries when
+    /// a change to it or its deletion arrives on board, and what it was before that change, in place
+    /// of whether it is uploaded. A game of 46 is on an older KSA and drops them.</para>
     /// </summary>
-    public const ushort Version = 46;
+    public const ushort Version = 47;
 
     /// <summary>
     /// The owner of a craft kept for a player who has just left, until they come back or it lapses.

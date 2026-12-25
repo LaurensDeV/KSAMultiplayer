@@ -27,7 +27,7 @@
     held to a build its own mod was not compiled against is a server nobody can join.
   -->
   <PropertyGroup>
-    <KsaBuild>2026.12.7.6067</KsaBuild>
+    <KsaBuild>2026.12.16.6121</KsaBuild>
   </PropertyGroup>
 
   <!--

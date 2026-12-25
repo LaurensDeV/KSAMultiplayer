@@ -2520,7 +2520,7 @@ internal static class World
             if (v.IsControllable) return null;
             if (!v.HasControlModule) return "it has no control module";
             // KSA withholds full control from a craft out of signal while its control state stays healthy.
-            if (v.Authority is ControlAuthority.UploadedBurnsOnly or ControlAuthority.AttitudeOnly) return "it has no signal";
+            if (v.Authority == ControlAuthority.NoSignal) return "it has no signal";
             return ControlState?.GetValue(v) is VehicleControl c ? c switch
             {
                 VehicleControl.CrewIncapacitated => "its crew are incapacitated",

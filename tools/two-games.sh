@@ -286,6 +286,7 @@ light = {
     # when the long trail itself is what is being looked at.
     "plumeTrails": os.environ.get("KSAMP_TWO_GAMES_PLUMES", "") and "true" or "false",
     "particleCountQuality": '"Low"', "vesselDeformation": "false", "terrainShadows": "false",
+    "screenSpaceShadowsQuality": '"Off"',
     "skyboxShadows": "false", "milkyWayQuality": '"Low"', "vesselCascadeShadows": "false",
     "thinFilmInterference": "false", "specularAntiAliasing": "false", "showDistantGlints": "false",
     "crewPortraitCameras": "false", "masterVolume": "0",
